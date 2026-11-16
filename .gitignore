@@ -1,7 +1,7 @@
-HELP.md
+services/customer-service/HELP.md
 .gradle
 build/
-!gradle/wrapper/gradle-wrapper.jar
+!services/customer-service/gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
 
