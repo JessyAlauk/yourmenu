@@ -21,7 +21,7 @@ public class FindCustomerByFirstNameUseCase {
     public List<CustomerDomain> execute(String firstName){
         var customers = customerGateway.findByFirstName(firstName);
 
-        LOG.info("m=execute, firstName={}, msg='Deleted successfully.'", firstName);
+        LOG.info("m=execute, firstName={}, msg='Search successfully.'", firstName);
         return customers;
     }
 }

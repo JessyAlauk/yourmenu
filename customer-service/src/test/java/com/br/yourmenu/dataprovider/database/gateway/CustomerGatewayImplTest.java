@@ -19,7 +19,7 @@ public class CustomerGatewayImplTest {
 
     private final static String NAME = "Astolfo";
     private final static String LASTNAME = "Pereira";
-    private final static String PHONE = "(11) 1234-7890";
+    private final static String PHONE = "+5511912347890";
 
     private final static LocalDate DATE_OF_BIRTH = LocalDate.of(2005, Month.AUGUST, 8);
 
@@ -57,8 +57,6 @@ public class CustomerGatewayImplTest {
         var result = customerGateway.findByFirstName(NAME);
         assertThat(result, hasItems());
     }
-
-
 
     private CustomerDomain makeCustomer(String firstName,
                                         String lastName,

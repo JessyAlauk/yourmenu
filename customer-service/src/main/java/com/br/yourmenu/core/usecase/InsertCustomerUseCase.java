@@ -14,11 +14,8 @@ public class InsertCustomerUseCase {
 
     private final CustomerGateway customerGateway;
 
-    private final PhoneNormalizer phoneNormalizer;
-
-    public InsertCustomerUseCase(CustomerGateway customerGateway, PhoneNormalizer phoneNormalizer) {
+    public InsertCustomerUseCase(CustomerGateway customerGateway) {
         this.customerGateway = customerGateway;
-        this.phoneNormalizer = phoneNormalizer;
     }
 
     public CustomerDomain execute(CustomerDomain customerDomain){
