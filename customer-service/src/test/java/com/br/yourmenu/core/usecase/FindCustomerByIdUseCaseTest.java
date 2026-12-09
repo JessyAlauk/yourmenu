@@ -1,48 +1,43 @@
 package com.br.yourmenu.core.usecase;
 
 import com.br.yourmenu.core.domain.CustomerDomain;
+import com.br.yourmenu.core.exception.CustomerNotFoundException;
 import com.br.yourmenu.core.gateway.CustomerGateway;
-import net.datafaker.Faker;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 
-import java.util.Locale;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static org.junit.jupiter.api.Assertions.*;
-
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(classes = {
-        FindCustomerByIdUseCase.class
-})
 class FindCustomerByIdUseCaseTest {
 
-    @MockitoBean
-    private CustomerGateway customerGateway;
+    private final CustomerGateway gateway = mock(CustomerGateway.class);
+    private final FindCustomerByIdUseCase useCase = new FindCustomerByIdUseCase(gateway);
 
-    @Autowired
-    private FindCustomerByIdUseCase findCustomerByIdUseCase;
-
-    private static final Faker FAKER = new Faker(Locale.of("pt-BR"));
-
-    private CustomerDomain customer = new CustomerDomain(UUID.randomUUID(), FAKER.name().firstName(),
-            FAKER.name().lastName(),
-            FAKER.numerify("+55119########"),
-            FAKER.timeAndDate().birthday());
+    private final CustomerDomain customer = new CustomerDomain(
+            UUID.fromString("4ac255ad-8a90-4e91-889d-5852c77492d8"),
+            "Ana", "Silva", "+5511987654321", LocalDate.of(1990, 5, 12));
 
     @Test
     void shouldFindCustomerById() {
-        when(customerGateway.findById(any())).thenReturn(Optional.ofNullable(customer));
-        var result = findCustomerByIdUseCase.execute(customer.customerId());
-        assertNotNull(result);
-        assertEquals(result, customer);
+        when(gateway.findById(customer.customerId())).thenReturn(Optional.of(customer));
+
+        assertEquals(customer, useCase.execute(customer.customerId()));
+        verify(gateway).findById(customer.customerId());
+    }
+
+    @Test
+    void shouldRejectUnknownCustomerId() {
+        when(gateway.findById(customer.customerId())).thenReturn(Optional.empty());
+
+        assertThrows(CustomerNotFoundException.class, () -> useCase.execute(customer.customerId()));
+        verify(gateway).findById(customer.customerId());
     }
 }

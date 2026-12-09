@@ -49,4 +49,15 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	exclude '**/*IT.class', '**/YourmenuApplicationTests.class'
+}
+
+tasks.register('integrationTest', Test) {
+	description = 'Runs HTTP and application integration tests.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	include '**/*IT.class', '**/YourmenuApplicationTests.class'
+	useJUnitPlatform()
+	shouldRunAfter tasks.named('test')
 }

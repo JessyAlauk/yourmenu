@@ -2,48 +2,41 @@ package com.br.yourmenu.core.usecase;
 
 import com.br.yourmenu.core.domain.CustomerDomain;
 import com.br.yourmenu.core.gateway.CustomerGateway;
-import net.datafaker.Faker;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.any;
-import static org.junit.jupiter.api.Assertions.*;
 
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(classes = {
-        FindCustomerByFirstNameUseCase.class
-})
 class FindCustomerByFirstNameUseCaseTest {
 
-    @MockitoBean
-    private CustomerGateway customerGateway;
+    private final CustomerGateway gateway = mock(CustomerGateway.class);
+    private final FindCustomerByFirstNameUseCase useCase = new FindCustomerByFirstNameUseCase(gateway);
 
-    @Autowired
-    private FindCustomerByFirstNameUseCase findCustomerByFirstNameUseCase;
-
-    private static final Faker FAKER = new Faker(Locale.of("pt-BR"));
-
-    private static final CustomerDomain customer = new CustomerDomain(UUID.randomUUID(), FAKER.name().firstName(),
-            FAKER.name().lastName(),
-            FAKER.numerify("+55119########"),
-            FAKER.timeAndDate().birthday());
-
-    private static final List<CustomerDomain> customers = List.of(customer, customer, customer, customer, customer);
+    private final CustomerDomain customer = new CustomerDomain(
+            UUID.fromString("4ac255ad-8a90-4e91-889d-5852c77492d8"),
+            "Ana", "Silva", "+5511987654321", LocalDate.of(1990, 5, 12));
 
     @Test
     void shouldFindCustomerByFirstName() {
-        when(customerGateway.findByFirstName(customer.firstName())).thenReturn(customers);
-        var result = findCustomerByFirstNameUseCase.execute(customer.firstName());
-        assertNotNull(result);
-        result.forEach((c) -> assertEquals(c.firstName(), customer.firstName()));
+        var customers = List.of(customer);
+        when(gateway.findByFirstName("an")).thenReturn(customers);
+
+        assertEquals(customers, useCase.execute("an"));
+        verify(gateway).findByFirstName("an");
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenNoNameMatches() {
+        when(gateway.findByFirstName("absent")).thenReturn(List.of());
+
+        assertEquals(List.of(), useCase.execute("absent"));
+        verify(gateway).findByFirstName("absent");
     }
 }

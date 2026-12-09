@@ -1,50 +1,48 @@
 package com.br.yourmenu.core.usecase;
 
 import com.br.yourmenu.core.domain.CustomerDomain;
+import com.br.yourmenu.core.exception.CustomerAlreadyExistsException;
 import com.br.yourmenu.core.gateway.CustomerGateway;
-import net.datafaker.Faker;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
 
-import java.util.Locale;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(
-        classes = {
-                InsertCustomerUseCase.class
-        }
-)
 class InsertCustomerUseCaseTest {
 
-    @MockitoBean
-    private CustomerGateway customerGateway;
+    private final CustomerGateway gateway = mock(CustomerGateway.class);
+    private final InsertCustomerUseCase useCase = new InsertCustomerUseCase(gateway);
 
-    @Autowired
-    private InsertCustomerUseCase insertCustomerUseCase;
-
-    private static final Faker FAKER = new Faker(Locale.of("pt-BR"));
-
-    private static final CustomerDomain CUSTOMER_SUCCESS = new CustomerDomain(null, FAKER.name().firstName(),
-            FAKER.name().lastName(),
-            FAKER.numerify("+55119########"),
-            FAKER.timeAndDate().birthday());
+    private final CustomerDomain customer = new CustomerDomain(
+            UUID.fromString("4ac255ad-8a90-4e91-889d-5852c77492d8"),
+            "Ana", "Silva", "+5511987654321", LocalDate.of(1990, 5, 12));
 
     @Test
     void shouldInsertCustomerWhenSuccessful() {
-        when(customerGateway.save(any(CustomerDomain.class))).thenReturn(CUSTOMER_SUCCESS);
-        var customer = insertCustomerUseCase.execute(CUSTOMER_SUCCESS);
+        var request = new CustomerDomain(null, customer.firstName(), customer.lastName(),
+                customer.phone(), customer.dateOfBirth());
+        when(gateway.existsByPhone(request.phone())).thenReturn(false);
+        when(gateway.save(request)).thenReturn(customer);
 
-        assertNotNull(customer);
-        assertEquals(customer, CUSTOMER_SUCCESS);
+        assertEquals(customer, useCase.execute(request));
+        verify(gateway).existsByPhone(request.phone());
+        verify(gateway).save(request);
     }
 
+    @Test
+    void shouldRejectDuplicatePhoneWithoutSaving() {
+        when(gateway.existsByPhone(customer.phone())).thenReturn(true);
+
+        assertThrows(CustomerAlreadyExistsException.class, () -> useCase.execute(customer));
+        verify(gateway, never()).save(any());
+    }
 }
