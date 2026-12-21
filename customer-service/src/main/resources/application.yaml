@@ -3,7 +3,7 @@ server:
 ---
 spring:
   application:
-    name: yourmenu
+    name: costumer-service
   dataSource:
     url: jdbc:postgresql://localhost:5432/db_yourmenu
     username: admin
