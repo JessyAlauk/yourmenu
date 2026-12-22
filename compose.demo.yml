@@ -1,0 +1,53 @@
+name: mesa-no-ponto-demo
+services:
+  order-db:
+    image: postgres:16-alpine
+    ports: ["127.0.0.1:15433:5432"]
+    environment:
+      POSTGRES_DB: mesa_demo_order
+      POSTGRES_USER: mesa_demo
+      POSTGRES_PASSWORD: mesa_demo_local
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mesa_demo", "-d", "mesa_demo_order"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: [order-demo:/var/lib/postgresql/data]
+  kitchen-db:
+    image: postgres:16-alpine
+    ports: ["127.0.0.1:15434:5432"]
+    environment:
+      POSTGRES_DB: mesa_demo_kitchen
+      POSTGRES_USER: mesa_demo
+      POSTGRES_PASSWORD: mesa_demo_local
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mesa_demo", "-d", "mesa_demo_kitchen"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes: [kitchen-demo:/var/lib/postgresql/data]
+  broker:
+    image: apache/kafka:4.2.1
+    ports: ["127.0.0.1:19093:19093"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@broker:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093,HOST://:19093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://broker:29092,HOST://localhost:19093
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "broker:29092", "--list"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    volumes: [broker-demo:/var/lib/kafka/data]
+volumes:
+  order-demo:
+  kitchen-demo:
+  broker-demo:

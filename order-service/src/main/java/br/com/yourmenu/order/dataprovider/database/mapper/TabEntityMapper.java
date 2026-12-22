@@ -10,6 +10,6 @@ import java.util.List;
 @Component
 public class TabEntityMapper {
     public TabDomain toTabDomain(TabEntity tab, List<OrderDomain> orders) {
-        return new TabDomain(tab.tabId(), tab.customerId(), tab.tableNumber(), tab.createdAt(), orders);
+        return new TabDomain(tab.tabId(), tab.occupancyId(), tab.tabNumber(), tab.closedTotal(), tab.tableNumber(), tab.createdAt(), orders);
     }
 }

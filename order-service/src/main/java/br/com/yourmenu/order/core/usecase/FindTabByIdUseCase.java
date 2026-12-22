@@ -17,7 +17,7 @@ public class FindTabByIdUseCase {
         this.gateway = gateway;
     }
 
-    public TabDomain execute(UUID id) {
-        return gateway.findById(id).orElseThrow(() -> new OrderException(TAB_NOT_FOUND, "The tab was not found"));
+    public TabDomain execute(UUID scope, UUID id) {
+        return gateway.findById(scope, id).orElseThrow(() -> new OrderException(TAB_NOT_FOUND, "The tab was not found"));
     }
 }

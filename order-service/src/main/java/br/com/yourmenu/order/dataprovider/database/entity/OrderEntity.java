@@ -1,5 +1,6 @@
 package br.com.yourmenu.order.dataprovider.database.entity;
 
+import java.math.BigDecimal;
 import br.com.yourmenu.order.core.domain.OrderDomain;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,13 +25,28 @@ public class OrderEntity {
     private Instant queuedAt;
     private Instant kitchenReceivedAt;
     private Instant closedAt;
+    private long kitchenRevision;
+
+    public long kitchenRevision() {
+        return kitchenRevision;
+    }
+
+    public void reflectRevision(long revision) {
+        kitchenRevision = revision;
+    }
+    private BigDecimal total;
+
+    public BigDecimal total() {
+        return total;
+    }
 
     protected OrderEntity() {}
 
-    public OrderEntity(UUID orderId, UUID tabId, Instant createdAt) {
+    public OrderEntity(UUID orderId, UUID tabId, Instant createdAt, BigDecimal total) {
         this.orderId = orderId;
         this.tabId = tabId;
         this.createdAt = createdAt;
+        this.total = total;
         this.status = OrderDomain.Status.DRAFT;
     }
 

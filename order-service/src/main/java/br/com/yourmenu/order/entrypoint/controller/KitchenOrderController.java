@@ -1,27 +1,34 @@
 package br.com.yourmenu.order.entrypoint.controller;
 
-import br.com.yourmenu.order.core.usecase.FindAllKitchenOrdersUseCase;
-import br.com.yourmenu.order.entrypoint.controller.dto.mapper.OrderMapper;
-import br.com.yourmenu.order.entrypoint.controller.dto.responses.GetOrderResponseDTO;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
+import br.com.yourmenu.order.dataprovider.kitchen.KitchenHttpClient;
+import br.com.yourmenu.order.entrypoint.controller.dto.requests.PatchOrderItemStatusRequestDTO;
+import io.swagger.v3.oas.annotations.Operation;
+import br.com.yourmenu.order.config.SecurityConfiguration.StaffIdentity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-@RestController
-@RequestMapping("/kitchen/orders")
-public class KitchenOrderController {
-    private final FindAllKitchenOrdersUseCase findAll;
-    private final OrderMapper mapper;
+import java.util.UUID;
 
-    public KitchenOrderController(FindAllKitchenOrdersUseCase findAll, OrderMapper mapper) {
-        this.findAll = findAll;
-        this.mapper = mapper;
+@RestController
+public class KitchenOrderController {
+    private final KitchenHttpClient kitchen;
+
+    public KitchenOrderController(KitchenHttpClient kitchen) {
+        this.kitchen = kitchen;
     }
 
-    @GetMapping
-    public List<GetOrderResponseDTO> findAll() {
-        return findAll.execute().stream().map(mapper::toResponse).toList();
+    @GetMapping("/establishments/{slug}/kitchen/orders")
+    @Operation(summary = "Consulta a fila atual no serviço privado de cozinha")
+    public List<KitchenHttpClient.KitchenOrder> findAll(@AuthenticationPrincipal StaffIdentity staff) {
+        return kitchen.queue(staff.establishmentId());
+    }
+
+    @PatchMapping("/establishments/{slug}/orders/{orderId}/items/{orderItemId}/status")
+    @Operation(summary = "Avança um item na cozinha. A confirmação chega ao serviço de pedidos por Kafka.")
+    public KitchenHttpClient.KitchenOrder update(@AuthenticationPrincipal StaffIdentity staff, @PathVariable UUID orderId, @PathVariable UUID orderItemId,
+                           @RequestBody @Valid PatchOrderItemStatusRequestDTO request) {
+        return kitchen.update(staff.establishmentId(), orderId, orderItemId, request);
     }
 }

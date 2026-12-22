@@ -1,0 +1,7 @@
+spring:
+  kafka:
+    listener:
+      auto-startup: false
+kitchen:
+  bearer: integration-only-bearer
+  relay-interval-ms: 86400000

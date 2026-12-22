@@ -1,5 +1,12 @@
 server:
+  address: ${ORDER_BIND_ADDRESS:127.0.0.1}
   port: 8081
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: ${ORDER_SECURE_COOKIES:false}
+        same-site: lax
 
 spring:
   datasource:
@@ -29,14 +36,34 @@ spring:
       properties:
         "[allow.auto.create.topics]": false
     listener:
-      ack-mode: manual_immediate
+      ack-mode: record
       missing-topics-fatal: false
 
 order:
-  customer-service-base-url: ${CUSTOMER_SERVICE_BASE_URL:http://localhost:8080}
+  kitchen:
+    base-url: ${KITCHEN_BASE_URL:http://localhost:8082}
+    bearer: ${KITCHEN_SERVICE_BEARER}
   kafka:
-    topic: ${ORDER_SUBMITTED_TOPIC:yourmenu.order-submitted.v1}
-    consumer-group: ${KITCHEN_CONSUMER_GROUP:order-service-kitchen-v1}
+    topic: ${ORDER_SUBMITTED_TOPIC:yourmenu.kitchen.order-submitted.v2}
+    progress-topic: ${KITCHEN_PROGRESS_TOPIC:yourmenu.kitchen.order-progress.v2}
+    consumer-group: ${KITCHEN_PROGRESS_GROUP:yourmenu-order-kitchen-progress-v2}
   outbox:
     relay-enabled: ${OUTBOX_RELAY_ENABLED:true}
     relay-interval-ms: ${OUTBOX_RELAY_INTERVAL_MS:1000}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+---
+spring:
+  config:
+    activate:
+      on-profile: api-docs
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    disable-swagger-default-url: true
+    supported-submit-methods: []

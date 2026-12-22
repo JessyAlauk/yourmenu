@@ -1,15 +1,16 @@
 spring:
+  kafka:
+    listener:
+      auto-startup: false
   datasource:
-    driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: validate
   flyway:
     enabled: true
 order:
+  kitchen:
+    bearer: integration-only-bearer
   outbox:
     relay-enabled: false
-  kafka:
-    listener-enabled: false

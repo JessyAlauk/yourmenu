@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrderItemDomainTest {
     private final Instant now = Instant.parse("2026-06-04T12:00:00Z");
     private final OrderItemDomain item = new OrderItemDomain(UUID.randomUUID(), UUID.randomUUID(),
-            "Fries", false, 2, PENDING, null, null, null);
+            "Fries", false, 2, PENDING, null, null, null, new java.math.BigDecimal("2.00"));
 
     @Test
     void transitionsSequentiallyAndPreservesDatesOnRepeats() {

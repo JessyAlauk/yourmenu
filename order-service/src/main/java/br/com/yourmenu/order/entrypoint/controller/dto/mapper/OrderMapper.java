@@ -19,11 +19,13 @@ public class OrderMapper {
     public GetOrderResponseDTO toResponse(OrderDomain order) {
         return new GetOrderResponseDTO(order.orderId(), order.tabId(), order.tableNumber(), order.status(),
                 order.createdAt(), order.queuedAt(), order.kitchenReceivedAt(), order.closedAt(),
-                order.items().stream().map(this::toResponse).toList());
+                order.items().stream().map(this::toResponse).toList(),
+                order.total() == null ? null : order.total().toPlainString());
     }
 
     private GetOrderResponseDTO.Item toResponse(OrderItemDomain item) {
         return new GetOrderResponseDTO.Item(item.orderItemId(), item.menuItemId(), item.name(), item.alcoholic(),
-                item.quantity(), item.status(), item.preparingAt(), item.preparedAt(), item.deliveredAt());
+                item.quantity(), item.status(), item.preparingAt(), item.preparedAt(), item.deliveredAt(),
+                item.unitPrice() == null ? null : item.unitPrice().toPlainString());
     }
 }

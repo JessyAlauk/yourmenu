@@ -1,0 +1,32 @@
+:root { color-scheme: light; --surface: #fffefa; --canvas: #f6f5ee; --ink: #20271e; --muted: #5c675c; --accent: #24553a; --line: #d9dfd3; font-family: "DM Sans", system-ui, sans-serif; color: var(--ink); background: var(--canvas); }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); font-weight: 650; text-underline-offset: .18em; }
+h1,h2,p,ul { margin-top: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.06; letter-spacing: -.05em; margin-bottom: 1.1rem; }
+h2 { font-size: 1.3rem; letter-spacing: -.025em; }
+.shell { width: min(100% - 2rem, 70rem); margin-inline: auto; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.heading { display: flex; gap: 1rem; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: .9rem; padding: clamp(1rem, 3vw, 1.6rem); }
+.narrow { max-width: 29rem; margin-inline: auto; }
+.order { margin-block: .85rem; }
+form { display: grid; gap: .9rem; margin-bottom: 1rem; }
+label { display: grid; gap: .35rem; font-weight: 650; }
+.check { display: flex; align-items: baseline; margin-bottom: .75rem; }
+input { background: white; color: inherit; border: 1px solid #9da99a; border-radius: .55rem; padding: .65rem .8rem; font: inherit; width: 100%; }
+input[type=checkbox] { width: auto; }
+button { width: fit-content; border: 1px solid transparent; border-radius: .55rem; padding: .65rem .9rem; background: var(--accent); color: white; font: inherit; font-weight: 700; cursor: pointer; }
+button.secondary { background: transparent; color: var(--accent); border-color: var(--line); }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #aa551e; outline-offset: 3px; }
+.hint { color: var(--muted); }
+.total { font-weight: 800; }
+ul { list-style: none; padding: 0; }
+li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--line); padding-block: .7rem; }
+[role=alert] { color: #942d24; }
+.action { margin-top: 1rem; }
+.hero { padding-block: clamp(2rem, 7vw, 6rem); max-width: 48rem; }
+.hero p { line-height: 1.6; font-size: 1.25rem; max-width: 38rem; }
+
+.catalogue { margin-top: 1rem; }

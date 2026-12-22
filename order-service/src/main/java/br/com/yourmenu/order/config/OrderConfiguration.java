@@ -30,7 +30,7 @@ public class OrderConfiguration {
     }
 
     @Bean
-    RestClient customerRestClient(@Value("${order.customer-service-base-url}") String baseUrl) {
+    RestClient kitchenRestClient(@Value("${order.kitchen.base-url}") String baseUrl) {
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
         var requestFactory = new JdkClientHttpRequestFactory(client);
         requestFactory.setReadTimeout(Duration.ofSeconds(2));

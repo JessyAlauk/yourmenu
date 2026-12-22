@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.UUID;
 
 public record OrderSubmittedDomain(UUID eventId, String eventType, Integer schemaVersion, Instant occurredAt,
-                                   UUID orderId, UUID tabId, Integer tableNumber, List<Item> items) {
+                                   UUID establishmentId, UUID orderId, UUID tabId, Integer tableNumber, List<Item> items) {
     public static final String EVENT_TYPE = "OrderSubmitted";
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
-    public static OrderSubmittedDomain from(UUID eventId, OrderDomain order) {
+    public static OrderSubmittedDomain from(UUID scope, UUID eventId, OrderDomain order) {
         return new OrderSubmittedDomain(eventId, EVENT_TYPE, SCHEMA_VERSION, order.queuedAt(),
-                order.orderId(), order.tabId(), order.tableNumber(), order.items().stream().map(Item::from).toList());
+                scope, order.orderId(), order.tabId(), order.tableNumber(), order.items().stream().map(Item::from).toList());
     }
 
     public record Item(UUID orderItemId, UUID menuItemId, String name, Boolean alcoholic, Integer quantity) {

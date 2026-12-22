@@ -1,0 +1,50 @@
+server:
+  address: ${KITCHEN_BIND_ADDRESS:127.0.0.1}
+  port: ${KITCHEN_PORT:8082}
+spring:
+  datasource:
+    url: ${KITCHEN_DB_URL:jdbc:postgresql://localhost:5434/db_yourmenu_kitchen}
+    username: ${KITCHEN_DB_USER:kitchen_user}
+    password: ${KITCHEN_DB_PASSWORD:kitchen_local}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: yourmenu-kitchen-v2
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        "[allow.auto.create.topics]": false
+    listener:
+      ack-mode: record
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 5000
+        "[delivery.timeout.ms]": 10000
+        "[request.timeout.ms]": 3000
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+kitchen:
+  bearer: ${KITCHEN_SERVICE_BEARER}
+  submission-topic: ${KITCHEN_SUBMISSION_TOPIC:yourmenu.kitchen.order-submitted.v2}
+  progress-topic: ${KITCHEN_PROGRESS_TOPIC:yourmenu.kitchen.order-progress.v2}
+---
+spring:
+  config:
+    activate:
+      on-profile: api-docs
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    disable-swagger-default-url: true
+    supported-submit-methods: []

@@ -13,7 +13,8 @@ public class TabMapper {
     }
 
     public GetTabResponseDTO toResponse(TabDomain tab) {
-        return new GetTabResponseDTO(tab.tabId(), tab.customerId(), tab.tableNumber(), tab.createdAt(),
+        return new GetTabResponseDTO(tab.tabId(), tab.occupancyId(), tab.tabNumber(),
+                tab.closedTotal() == null ? null : tab.closedTotal().toPlainString(), tab.tableNumber(), tab.createdAt(),
                 tab.orders().stream().map(orderMapper::toResponse).toList());
     }
 }

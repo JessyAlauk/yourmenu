@@ -2,13 +2,16 @@ package br.com.yourmenu.order.dataprovider.database.repository;
 
 import br.com.yourmenu.order.dataprovider.database.entity.TabEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import java.util.Optional;
 
 import java.util.UUID;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TabRepository extends JpaRepository<TabEntity, UUID> {
-    @Query("select tab.customerId from TabEntity tab where tab.tabId = :tabId")
-    Optional<UUID> findCustomerId(@Param("tabId") UUID tabId);
+    @Query(value = """
+            SELECT t.* FROM tb_tab t JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
+            WHERE t.tab_id = :id AND o.establishment_id = :scope
+            """, nativeQuery = true)
+    Optional<TabEntity> findScoped(@Param("scope") UUID scope, @Param("id") UUID id);
 }

@@ -4,9 +4,6 @@ import br.com.yourmenu.order.dataprovider.database.entity.OrderEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import br.com.yourmenu.order.core.domain.OrderDomain;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,9 +12,17 @@ import java.util.UUID;
 public interface OrderRepository extends JpaRepository<OrderEntity, UUID> {
     List<OrderEntity> findAllByTabIdOrderByCreatedAtAscOrderIdAsc(UUID tabId);
 
-    List<OrderEntity> findAllByStatusOrderByKitchenReceivedAtAscOrderIdAsc(OrderDomain.Status status);
+    @Query(value = """
+            SELECT p.* FROM tb_order p JOIN tb_tab t ON t.tab_id = p.tab_id
+            JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
+            WHERE p.order_id = :id AND o.establishment_id = :scope
+            """, nativeQuery = true)
+    Optional<OrderEntity> findScoped(@Param("scope") UUID scope, @Param("id") UUID id);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select orders from OrderEntity orders where orders.orderId = :orderId")
-    Optional<OrderEntity> findByIdForUpdate(@Param("orderId") UUID orderId);
+    @Query(value = """
+            SELECT p.* FROM tb_order p JOIN tb_tab t ON t.tab_id = p.tab_id
+            JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
+            WHERE p.order_id = :id AND o.establishment_id = :scope FOR UPDATE OF p
+            """, nativeQuery = true)
+    Optional<OrderEntity> lockScoped(@Param("scope") UUID scope, @Param("id") UUID id);
 }

@@ -23,10 +23,11 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponseDTO> orderError(OrderException failure) {
         HttpStatus status = switch (failure.code()) {
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
-            case CUSTOMER_NOT_FOUND, TAB_NOT_FOUND, ORDER_NOT_FOUND, ORDER_ITEM_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case MENU_ITEM_NOT_FOUND, AGE_REQUIREMENT_NOT_MET, CUSTOMER_AGE_UNVERIFIED -> HttpStatus.UNPROCESSABLE_CONTENT;
-            case INVALID_STATUS_TRANSITION -> HttpStatus.CONFLICT;
-            case CUSTOMER_SERVICE_UNAVAILABLE, ORDER_STORE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case OCCUPANCY_NOT_FOUND, TAB_NOT_FOUND, ORDER_NOT_FOUND, ORDER_ITEM_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case MENU_ITEM_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case AGE_REQUIREMENT_NOT_MET, CUSTOMER_AGE_UNVERIFIED -> HttpStatus.UNPROCESSABLE_CONTENT;
+            case INVALID_STATUS_TRANSITION, OCCUPANCY_CLOSED, TABLE_OCCUPIED, PHONE_ACTIVE, ORDERS_PENDING, TOTAL_UNAVAILABLE -> HttpStatus.CONFLICT;
+            case KITCHEN_UNAVAILABLE, ORDER_STORE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return error(status, failure.code().name(), failure.getMessage());

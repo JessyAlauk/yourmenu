@@ -1,0 +1,17 @@
+<header>
+  <div class="shell header-inner">
+    <a class="brand" routerLink="/">Mesa no Ponto</a>
+    @if (activePage() !== '/' && activePage() !== '/_indisponivel' && api.establishment) {
+      <a [routerLink]="api.route()">{{ api.establishment.name }}</a>
+      @if (['cardapio', 'comanda', 'cozinha', 'admin'].includes(page())) {
+        <button class="secondary" (click)="logout()">Sair</button>
+      } @else if (page() !== 'equipe') {
+        <a [routerLink]="api.route('equipe')">Equipe</a>
+      }
+    }
+  </div>
+</header>
+<main class="shell">
+  @if (error) { <p role="alert">{{ error }}</p> }
+  <router-outlet />
+</main>

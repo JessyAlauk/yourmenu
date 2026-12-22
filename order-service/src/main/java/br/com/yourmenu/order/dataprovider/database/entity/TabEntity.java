@@ -11,25 +11,28 @@ import java.util.UUID;
 public class TabEntity {
     @Id
     private UUID tabId;
-    private UUID customerId;
+    private UUID occupancyId;
+    private long tabNumber;
+    private java.math.BigDecimal closedTotal;
     private int tableNumber;
     private Instant createdAt;
 
     protected TabEntity() {}
 
-    public TabEntity(UUID tabId, UUID customerId, int tableNumber, Instant createdAt) {
-        this.tabId = tabId;
-        this.customerId = customerId;
-        this.tableNumber = tableNumber;
-        this.createdAt = createdAt;
-    }
-
     public UUID tabId() {
         return tabId;
     }
 
-    public UUID customerId() {
-        return customerId;
+    public UUID occupancyId() {
+        return occupancyId;
+    }
+
+    public long tabNumber() {
+        return tabNumber;
+    }
+
+    public java.math.BigDecimal closedTotal() {
+        return closedTotal;
     }
 
     public int tableNumber() {

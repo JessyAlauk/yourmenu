@@ -28,6 +28,22 @@ services:
       timeout: 3s
       retries: 12
 
+  kitchen-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${KITCHEN_DB_USER:-kitchen_user}
+      POSTGRES_PASSWORD: ${KITCHEN_DB_PASSWORD:-kitchen_local}
+      POSTGRES_DB: db_yourmenu_kitchen
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - kitchen_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${KITCHEN_DB_USER:-kitchen_user} -d db_yourmenu_kitchen"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   order-kafka:
     image: apache/kafka:4.2.1
     ports:
@@ -71,4 +87,5 @@ services:
 volumes:
   postgres_data:
   order_postgres_data:
+  kitchen_postgres_data:
   order_kafka_data:

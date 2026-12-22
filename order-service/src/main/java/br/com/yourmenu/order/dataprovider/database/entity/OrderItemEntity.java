@@ -1,5 +1,6 @@
 package br.com.yourmenu.order.dataprovider.database.entity;
 
+import java.math.BigDecimal;
 import br.com.yourmenu.order.core.domain.OrderItemDomain;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -22,12 +23,17 @@ public class OrderItemEntity {
     private String name;
     private boolean alcoholic;
     private int quantity;
+    private BigDecimal unitPrice;
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     private OrderItemDomain.Status status;
     private Instant preparingAt;
     private Instant preparedAt;
     private Instant deliveredAt;
+
+    public BigDecimal unitPrice() {
+        return unitPrice;
+    }
 
     protected OrderItemEntity() {}
 
@@ -39,6 +45,7 @@ public class OrderItemEntity {
         this.name = item.name();
         this.alcoholic = item.alcoholic();
         this.quantity = item.quantity();
+        this.unitPrice = item.unitPrice();
         this.status = item.status();
         this.preparingAt = item.preparingAt();
         this.preparedAt = item.preparedAt();
@@ -81,7 +88,7 @@ public class OrderItemEntity {
         return deliveredAt;
     }
 
-    public void applyStatus(OrderItemDomain item) {
+    public void applyProgress(br.com.yourmenu.order.core.domain.KitchenProgressDomain.Item item) {
         status = item.status();
         preparingAt = item.preparingAt();
         preparedAt = item.preparedAt();

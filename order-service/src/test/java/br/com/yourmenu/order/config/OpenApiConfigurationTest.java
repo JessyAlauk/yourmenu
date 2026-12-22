@@ -15,14 +15,15 @@ class OpenApiConfigurationTest {
         var buildProperties = new Properties();
         buildProperties.setProperty("version", "2.4.0-test");
 
-        Info info = new OpenApiConfiguration()
-                .orderOpenApi(new BuildProperties(buildProperties))
-                .getInfo();
+        var specification = new OpenApiConfiguration().orderOpenApi(new BuildProperties(buildProperties));
+        Info info = specification.getInfo();
+        assertThat(specification.getComponents().getSecuritySchemes())
+                .containsKeys("staffSession", "customerSession", "csrf");
 
         assertThat(info).isNotNull();
         assertThat(info.getTitle()).isEqualTo("YourMenu Order API");
         assertThat(info.getDescription())
-                .isEqualTo("Manages customer tabs, orders, and kitchen fulfillment workflows for YourMenu.");
+                .contains("Cadastro temporário", "baixa externa");
         assertThat(info.getVersion()).isEqualTo("2.4.0-test");
     }
 }

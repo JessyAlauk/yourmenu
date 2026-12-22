@@ -17,7 +17,7 @@ public class FindOrderByIdUseCase {
         this.gateway = gateway;
     }
 
-    public OrderDomain execute(UUID id) {
-        return gateway.findById(id).orElseThrow(() -> new OrderException(ORDER_NOT_FOUND, "The order was not found"));
+    public OrderDomain execute(UUID scope, UUID id) {
+        return gateway.findById(scope, id).orElseThrow(() -> new OrderException(ORDER_NOT_FOUND, "The order was not found"));
     }
 }

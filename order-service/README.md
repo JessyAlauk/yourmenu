@@ -1,84 +1,48 @@
-# Order Service
+# Mesa no Ponto | Operação
 
-The backend uses Java 25, PostgreSQL 16 and Kafka 4.2.1. It runs on port 8081.
-Start the existing Customer Service on port 8080 before opening a tab.
+O order-service é responsável pela identidade dos estabelecimentos, autenticação, cardápio, ocupação, comandas e baixa. O kitchen-service recebe apenas o UUID do estabelecimento e os dados operacionais para preparo. Use o [ambiente isolado de demonstração](../README.md) para executar com dois restaurantes locais.
 
-## Run locally
+## HTTP e implantação
 
-From the repository root, start the dedicated database and Kafka broker.
+A API de pedidos usa `/establishments/{slug}`. A SPA usa `/api/establishments/{slug}`; o proxy retira apenas o prefixo `/api`, preservando o restante do caminho. Sirva `frontend/dist/frontend/browser` com fallback para `index.html` nas rotas do navegador. Deixe Swagger e a API interna da cozinha fora do proxy público.
 
-```sh
-docker compose up -d order-db order-kafka
-docker compose exec -T order-db pg_isready -d db_yourmenu_order
-docker compose exec -T order-kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server order-kafka:29092 --create --if-not-exists \
-  --topic yourmenu.order-submitted.v1 --partitions 3 --replication-factor 1 \
-  --config min.insync.replicas=1
-```
+O slug é minúsculo, imutável e único. Existem consultas públicas de estabelecimento, cardápio publicado e disponibilidade de ocupação. As demais leituras e as mutações exigem os papéis descritos no Swagger. Um identificador de outro estabelecimento produz 404 nas consultas a recursos. Usuários sem sessão local recebem 401. Usuários com perfil incompatível no mesmo contexto recebem 403.
 
-Run the application from this directory.
+A origem usa o cookie de equipe `JSESSIONID` e cookies separados `YOURMENU_CUSTOMER_{slug}` para clientes. Mutações exigem `GET /establishments/{slug}/csrf` e o cabeçalho `X-XSRF-TOKEN` com o valor do cookie `XSRF-TOKEN`. Renove o token após ingresso, login ou logout. Ao coexistirem as duas identidades, `/session` e `/logout` aceitam `profile=CUSTOMER` ou `profile=STAFF` para selecionar a identidade do contexto. O logout encerra só a identidade selecionada.
 
-```sh
-./gradlew bootRun
-```
+Exemplos de caminhos diretos, com IDs fictícios:
 
-| Variable | Local default |
+| Ator | Operação |
 | --- | --- |
-| `ORDER_DB_URL` | `jdbc:postgresql://localhost:5433/db_yourmenu_order` |
-| `ORDER_DB_USER` | `order_user` |
-| `ORDER_DB_PASSWORD` | `order_local` |
-| `CUSTOMER_SERVICE_BASE_URL` | `http://localhost:8080` |
-| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` |
-| `ORDER_SUBMITTED_TOPIC` | `yourmenu.order-submitted.v1` |
-| `KITCHEN_CONSUMER_GROUP` | `order-service-kitchen-v1` |
-| `OUTBOX_RELAY_ENABLED` | `true` |
-| `OUTBOX_RELAY_INTERVAL_MS` | `1000` |
+| Público | `GET /establishments/bistro-central/menu-items` |
+| Administrador | `POST /establishments/bistro-central/occupancies` com `{"tableNumber":7}` |
+| Cliente | `POST /establishments/bistro-central/occupancies/{occupancyId}/customers` |
+| Cliente | `POST /establishments/bistro-central/tabs/{tabId}/orders` e `POST /establishments/bistro-central/orders/{orderId}/submit` |
+| Administrador | `POST /establishments/bistro-central/admin/menu-items` com `{"name":"Limonada","alcoholic":false,"unitPrice":"8.50","available":true}` |
+| Cozinha | `GET /establishments/bistro-central/kitchen/orders` e `PATCH /establishments/bistro-central/orders/{orderId}/items/{itemId}/status` |
+| Administrador | `PUT /establishments/bistro-central/occupancies/{occupancyId}/closure` |
+| Administrador | `PUT /establishments/bistro-central/admin/tabs/{tabNumber}/payment` |
 
-The Kafka topic must be provisioned before events can reach the kitchen. Flyway applies the migrations, and Hibernate validates the schema at startup.
+As chamadas privadas à cozinha usam `/internal/establishments/{establishmentId}/kitchen/orders` e o PATCH relativo `/{orderId}/items/{itemId}/status`. Configure o mesmo `KITCHEN_SERVICE_BEARER` nos dois serviços por meio do gerenciador de segredos. Use TLS fora de loopback e mantenha o endereço de cozinha privado. Use `ORDER_SECURE_COOKIES=true` na origem HTTPS.
 
-## Order flow
+Ative `SPRING_PROFILES_ACTIVE=api-docs` antes de `./gradlew bootRun` em cada serviço local autorizado. [Swagger de pedidos](http://localhost:8081/swagger-ui.html), [JSON de pedidos](http://localhost:8081/v3/api-docs), [Swagger da cozinha](http://localhost:8082/swagger-ui.html), [JSON da cozinha](http://localhost:8082/v3/api-docs).
 
-1. Call `POST /tabs` with `{"customerId":"<registered UUID>","tableNumber":12}`.
-2. Call `GET /menu-items` and select a returned `menuItemId`.
-3. Call `POST /tabs/{tabId}/orders` with
-   `{"items":[{"menuItemId":"<catalog UUID>","quantity":2}]}`.
-4. Call `POST /orders/{orderId}/submit`. A 202 response means the order and its
-   outbox event were committed. Orders that include alcohol require a customer
-   aged 18 or older.
-5. Call `GET /kitchen/orders` to see orders the Kafka consumer has processed.
-6. Call `PATCH /orders/{orderId}/items/{orderItemId}/status` with
-   `{"status":"PREPARING"}`, then `PREPARED`, then `DELIVERED` for each line.
-   Delivering the last line closes the order and leaves the tab ready for more orders.
+## Corte e mensagens
 
-Use `GET /tabs/{tabId}` or `GET /orders/{orderId}` to check progress.
+1. Faça backup dos dois bancos. Suspenda ingressos e envios. Drene pedidos encaminhados no fluxo anterior e confirme que não há `QUEUED`, `IN_KITCHEN` nem outboxes pendentes em ambos os serviços. Registre os offsets v1 e mantenha tópicos antigos para histórico.
+2. Crie os tópicos vazios `yourmenu.kitchen.order-submitted.v2`, `yourmenu.kitchen.order-progress.v2` e os respectivos sufixos `.DLT`. Configure as DLTs com o mesmo número de partições dos tópicos de origem e ACLs de produção e consumo quando disponíveis. Ajuste as variáveis de tópicos e endereço do broker de forma consistente nos dois serviços.
+3. Aplique V6 em pedidos e V2 em cozinha. Suba os consumidores v2, confira um pedido fictício até fechamento e baixa, depois reabra ingressos.
+4. Após o primeiro envio v2, corrija e reprocesse pelo fluxo novo em caso de necessidade. Mantenha os consumidores antigos desligados para essa fila.
 
-## Testes
+Os eventos v2 usam `orderId` como chave e carregam `establishmentId`. O retorno é cumulativo por revisão. Um evento incompatível vai à DLT após confirmação de publicação. Uma falha transitória mantém retry. Registros conflitantes precisam de investigação antes de reprocessar. O fechamento usa a entrega refletida em pedidos, que pode chegar depois da atualização na fila.
 
-No diretório `order-service`, execute os unitários com `./gradlew test`. O teste de integração HTTP e persistência usa H2 em memória e pode ser executado sem Kafka:
+## Legado sem titularidade e contas
 
-```sh
-./gradlew integrationTest --tests '*OrderFlowIT'
-```
+As migrações preservam dados anteriores sem atribuir estabelecimento a ocupações, catálogo, temporários, contas e pedidos da cozinha de origem desconhecida. Eles permanecem invisíveis nas APIs escopadas. Expire as sessões antigas no corte e solicite nova autenticação. O operador deve identificar e registrar a titularidade de cada conjunto antes de qualquer atribuição.
 
-Para executar também as integrações de mensageria, inicie um broker Kafka 4.2.1 exclusivo. Com o Compose, execute na raiz do repositório:
+1. Em cópia de conferência, reúna uma lista explícita e revisada de UUIDs de ocupações completas, catálogo, contas e pedidos da cozinha relacionados. Compare itens de pedidos e o catálogo referenciado. Confira que nenhum vínculo aponta para outro estabelecimento. Verifique conflitos de mesa, telefone e conta pelo novo escopo.
+2. No PostgreSQL de pedidos, inicie uma transação, bloqueie as linhas conferidas e atualize `establishment_id` primeiro nas ocupações e depois em seus cadastros temporários, no catálogo e nas contas. Use predicados com IDs parametrizados e `establishment_id IS NULL`. Valide as contagens e os vínculos antes do commit. A ocupação completa preserva suas comandas, pedidos, itens, totais e baixas. Faça rollback se houver diferença.
+3. No PostgreSQL da cozinha, em transação própria, atribua somente pedidos confirmados da lista ao mesmo estabelecimento. Verifique a correspondência dos UUIDs e confirme os dois lados antes de reabrir. Atribuição em bancos separados exige a janela de corte para impedir que os dados sejam visíveis parcialmente.
+4. Compare contagens, totais e estados após commit. Confirme acesso apenas pelo estabelecimento correto e ausência dos registros de titularidade ainda desconhecida. A baixa continua bloqueada quando o total legado é indeterminado.
 
-```sh
-docker compose --profile order-test up -d order-test-kafka
-docker compose --profile order-test exec -T order-test-kafka \
-  /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092
-```
-
-Na pasta `order-service`, execute as duas suítes:
-
-```sh
-export ORDER_TEST_KAFKA_BOOTSTRAP_SERVERS=localhost:19092
-./gradlew clean test integrationTest
-```
-
-Uma instância Kafka 4.2.1 dedicada também pode ser usada pela mesma variável. A criação automática de tópicos deve estar desabilitada. Os testes isolam tópicos e grupos por cenário. O banco é H2 2.4.240 em memória, as migrações Flyway da aplicação são aplicadas e o serviço de cadastro é simulado por HTTP em loopback. Os relatórios XML ficam em `build/test-results/test/` e `build/test-results/integrationTest/`.
-
-Ao concluir, remova o broker iniciado para a suíte pela raiz:
-
-```sh
-docker compose --profile order-test rm -s -f order-test-kafka
-```
+Para provisionar uma conta nova, obtenha o hash local com `./gradlew -q staffPasswordHash` no order-service, enviando a senha por entrada padrão sem eco. Grave `staff_id, username, password_hash, role, establishment_id, active` na tabela `tb_staff_account` por SQL parametrizado em conta de banco autorizada. O seed de demonstração fica fora do Flyway e é executado somente pelo script com `docker compose exec` no banco dedicado.

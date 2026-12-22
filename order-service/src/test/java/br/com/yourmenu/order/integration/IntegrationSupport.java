@@ -1,190 +1,130 @@
 package br.com.yourmenu.order.integration;
 
 import br.com.yourmenu.order.OrderServiceApplication;
-import com.sun.net.httpserver.HttpServer;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import javax.sql.DataSource;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
-import static org.junit.jupiter.api.Assertions.*;
 
 final class IntegrationSupport implements AutoCloseable {
-    static final Instant NOW = Instant.parse("2026-06-04T12:00:00Z");
+    static final UUID SCOPE = UUID.fromString("cc814d61-c8f0-4b6c-8547-039be2a41532");
+    static final UUID OTHER = UUID.fromString("fe8a689b-60f3-4e70-924e-1e1e96bc60c7");
     static final String BURGER = "a49a137b-2e09-4f6e-bf45-135020b91101";
-    static final String FRIES = "a49a137b-2e09-4f6e-bf45-135020b91102";
     static final String BEER = "a49a137b-2e09-4f6e-bf45-135020b91104";
-    static final UUID CUSTOMER_ID = UUID.fromString("857226d9-068c-4a29-8102-2f9db57c310f");
 
+    private final String url = environment("ORDER_TEST_DB_URL");
+    private final String user = environment("ORDER_TEST_DB_USER");
+    private final String password = environment("ORDER_TEST_DB_PASSWORD");
+    private final String schema = "testing_" + UUID.randomUUID().toString().replace("-", "");
     final ConfigurableApplicationContext context;
     final JdbcTemplate jdbc;
-    final TestClock clock;
-    private final HttpServer customer;
-    private final AtomicReference<CustomerResponse> customerResponse = new AtomicReference<>(validCustomer("1990-06-04"));
-    private final int port;
+    final int port;
 
-    IntegrationSupport(String... overrides) throws Exception {
-        customer = startCustomer();
-        var url = "jdbc:h2:mem:order-integration-" + UUID.randomUUID()
-                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1";
-        var args = new ArrayList<>(List.of("--spring.profiles.active=integration",
-                "--server.port=0", "--spring.datasource.url=" + url,
-                "--spring.datasource.driver-class-name=org.h2.Driver", "--spring.datasource.username=sa",
-                "--spring.datasource.password=", "--spring.flyway.url=" + url,
-                "--spring.flyway.user=sa", "--spring.flyway.password=",
-                "--order.customer-service-base-url=http://127.0.0.1:" + customer.getAddress().getPort()));
-        args.addAll(List.of(overrides));
-        ConfigurableApplicationContext started = null;
+    IntegrationSupport(String... options) throws SQLException {
+        executeAdminSql("CREATE SCHEMA " + schema);
+        var args = new ArrayList<>(List.of("--spring.profiles.active=integration", "--server.port=0",
+                "--spring.datasource.url=" + url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema,
+                "--spring.datasource.username=" + user, "--spring.datasource.password=" + password));
+        args.addAll(List.of(options));
         try {
-            started = new SpringApplicationBuilder(OrderServiceApplication.class, ClockConfig.class)
-                    .run(args.toArray(String[]::new));
-            context = started;
-            port = ((WebServerApplicationContext) context).getWebServer().getPort();
-            var dataSource = context.getBean(DataSource.class);
-            try (var connection = dataSource.getConnection()) {
-                var metadata = connection.getMetaData();
-                assertEquals("H2", metadata.getDatabaseProductName());
-                assertTrue(metadata.getDatabaseProductVersion().startsWith("2.4.240"));
-                assertTrue(metadata.getURL().startsWith("jdbc:h2:mem:order-integration-"));
-                System.out.printf("Integration database: %s %s in memory%n",
-                        metadata.getDatabaseProductName(), metadata.getDatabaseProductVersion());
-            }
-            jdbc = new JdbcTemplate(dataSource);
-            assertEquals(3, jdbc.queryForObject("select count(*) from flyway_schema_history where success and version is not null", Integer.class));
-            assertEquals(4, count("tb_menu_item"));
-            clock = context.getBean(TestClock.class);
-        } catch (Exception | AssertionError failure) {
-            if (started != null) {
-                started.close();
-            }
-            customer.stop(0);
+            context = new SpringApplicationBuilder(OrderServiceApplication.class).run(args.toArray(String[]::new));
+        } catch (RuntimeException failure) {
+            executeAdminSql("DROP SCHEMA " + schema + " CASCADE");
             throw failure;
         }
+        port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        jdbc = context.getBean(JdbcTemplate.class);
+        jdbc.update("INSERT INTO tb_establishment (establishment_id,slug,public_name,active) VALUES (?,?,?,true),(?,?,?,true)",
+                SCOPE, "test-a", "A", OTHER, "test-b", "B");
+        jdbc.update("UPDATE tb_menu_item SET unit_price = 12.50, establishment_id = ?, available = true", SCOPE);
+        jdbc.update("INSERT INTO tb_staff_account (staff_id, username, password_hash, role, establishment_id) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), "admin-test", "{noop}integration-secret", "ADMIN", SCOPE);
+        jdbc.update("INSERT INTO tb_staff_account (staff_id, username, password_hash, role, establishment_id) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), "kitchen-test", "{noop}integration-secret", "KITCHEN", SCOPE);
     }
 
-    RequestSpecification http() {
-        return given().baseUri("http://127.0.0.1").port(port).contentType(ContentType.JSON);
-    }
-
-    void reset() {
-        for (var table : List.of("tb_kitchen_inbox", "tb_order_outbox", "tb_order_item", "tb_order", "tb_tab")) {
-            jdbc.update("delete from " + table);
+    private void executeAdminSql(String sql) throws SQLException {
+        try (var connection = DriverManager.getConnection(url, user, password);
+             var statement = connection.createStatement()) {
+            statement.execute(sql);
         }
-        clock.set(NOW);
-        customerResponse.set(validCustomer("1990-06-04"));
     }
 
-    int count(String table) {
-        return jdbc.queryForObject("select count(*) from " + table, Integer.class);
+    static String environment(String name) {
+        var value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("Set " + name + " to an isolated integration service");
+        }
+        return value;
     }
 
-    void customerBirthDate(String date) {
-        customerResponse.set(validCustomer(date));
+    Client administrator() {
+        return staff("admin-test", "test-a");
     }
 
-    void customerFailure(int status, String body) {
-        customerResponse.set(new CustomerResponse(status, body));
+    Client kitchen() {
+        return staff("kitchen-test", "test-a");
     }
 
-    String createTab() {
-        return http().body(Map.of("customerId", CUSTOMER_ID, "tableNumber", 12))
-                .post("/tabs").then().statusCode(201).extract().path("tabId");
-    }
-
-    String createOrder(String tabId, String... menuItems) {
-        var items = List.of(menuItems).stream().map(item -> Map.of("menuItemId", item, "quantity", 1)).toList();
-        return http().body(Map.of("items", items)).post("/tabs/{id}/orders", tabId)
-                .then().statusCode(201).extract().path("orderId");
-    }
-
-    Response submit(String orderId) {
-        return http().post("/orders/{id}/submit", orderId);
-    }
-
-    Response order(String orderId) {
-        return http().get("/orders/{id}", orderId);
-    }
-
-    Response transition(String orderId, String itemId, String status) {
-        return http().body(Map.of("status", status)).patch("/orders/{order}/items/{item}/status", orderId, itemId);
+    Client staff(String username, String slug) {
+        var client = new Client(slug);
+        client.csrf();
+        client.capture(client.request().contentType(ContentType.URLENC)
+                .formParam("username", username).formParam("password", "integration-secret")
+                .post("/login")).then().statusCode(204);
+        return client;
     }
 
     @Override
-    public void close() {
-        try {
-            context.close();
-        } finally {
-            customer.stop(0);
-        }
+    public void close() throws SQLException {
+        context.close();
+        executeAdminSql("DROP SCHEMA " + schema + " CASCADE");
     }
 
-    private HttpServer startCustomer() {
-        try {
-            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-            server.createContext("/customers/", exchange -> {
-                var response = exchange.getRequestURI().getPath().equals("/customers/" + CUSTOMER_ID)
-                        ? customerResponse.get() : new CustomerResponse(404, "{}");
-                var bytes = response.body().getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(response.status(), bytes.length);
-                try (var output = exchange.getResponseBody()) {
-                    output.write(bytes);
+    final class Client {
+        private final String slug;
+        Client() { this("test-a"); }
+        Client(String slug) { this.slug = slug; }
+        private final Map<String, String> cookies = new LinkedHashMap<>();
+
+        RequestSpecification request() {
+            var request = given().baseUri("http://127.0.0.1").port(port).basePath("/establishments/" + slug).cookies(cookies).contentType(ContentType.JSON);
+            return cookies.containsKey("XSRF-TOKEN")
+                    ? request.header("X-XSRF-TOKEN", cookies.get("XSRF-TOKEN")) : request;
+        }
+
+        Response capture(Response response) {
+            response.getDetailedCookies().forEach(cookie -> {
+                if (cookie.getValue().isEmpty()) {
+                    cookies.remove(cookie.getName());
+                } else {
+                    cookies.put(cookie.getName(), cookie.getValue());
                 }
             });
-            server.start();
-            return server;
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
-    private static CustomerResponse validCustomer(String date) {
-        return new CustomerResponse(200, """
-                {"customerId":"%s","dateOfBirth":"%s"}
-                """.formatted(CUSTOMER_ID, date));
-    }
-
-    private record CustomerResponse(int status, String body) {}
-
-    static final class TestClock extends Clock {
-        private final AtomicReference<Instant> now = new AtomicReference<>(NOW);
-
-        void set(Instant instant) {
-            now.set(instant);
+            return response;
         }
 
-        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
-        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
-        @Override public Instant instant() { return now.get(); }
-    }
+        void csrf() {
+            capture(request().get("/csrf")).then().statusCode(204);
+        }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class ClockConfig {
-        @Bean @Primary
-        TestClock integrationClock() {
-            return new TestClock();
+        Response join(String occupancy, String phone, String birth) {
+            csrf();
+            return capture(request().body(Map.of("phone", phone, "dateOfBirth", birth))
+                    .post("/occupancies/{id}/customers", occupancy));
         }
     }
 }
