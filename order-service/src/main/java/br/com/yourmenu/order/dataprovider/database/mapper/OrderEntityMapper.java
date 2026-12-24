@@ -18,6 +18,6 @@ public class OrderEntityMapper {
 
     public OrderItemDomain toOrderItemDomain(OrderItemEntity item) {
         return new OrderItemDomain(item.orderItemId(), item.menuItemId(), item.name(), item.alcoholic(),
-                item.quantity(), item.status(), item.preparingAt(), item.preparedAt(), item.deliveredAt(), item.unitPrice());
+                item.quantity(), item.status(), item.preparingAt(), item.preparedAt(), item.deliveredAt(), item.unitPrice(), item.description());
     }
 }

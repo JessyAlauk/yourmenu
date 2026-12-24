@@ -1,0 +1,50 @@
+<h1 class="text-2xl font-bold sm:text-4xl">Personalização</h1>
+@if (busy) { <p role="status">Processando…</p> }
+@if (message) { <p role="status">{{ message }}</p> }
+@if (error) { <p role="alert">{{ error }}</p> }
+@if (settings) {
+  <div class="grid items-start gap-3 lg:grid-cols-2">
+    <form class="demo-card grid gap-3" [formGroup]="form" (ngSubmit)="save(false)">
+      <label>Descrição do estabelecimento<textarea formControlName="description" rows="3" maxlength="400"></textarea></label>
+      <label>Cor principal<input type="color" formControlName="primaryColor"></label>
+      <label>Cor de fundo<input type="color" formControlName="backgroundColor"></label>
+      <label>Logo<input #logo type="file" accept="image/png,image/jpeg,image/webp" [disabled]="busy" (change)="upload('logo', logo)"></label>
+      <label>Imagem de capa<input #cover type="file" accept="image/png,image/jpeg,image/webp" [disabled]="busy" (change)="upload('cover', cover)"></label>
+      @if (categories.length) {
+        <fieldset class="grid gap-2">
+          <legend>Categorias visíveis</legend>
+          @for (category of categories; track category.categoryId) {
+            <label class="flex! items-center" [class.pl-4]="category.parentId">
+              <input #checkbox type="checkbox" [checked]="visible.has(category.categoryId)"
+                [disabled]="busy || (category.parentId !== null && !visible.has(category.parentId))"
+                (change)="toggle(category, checkbox.checked)">
+              {{ category.name }}
+            </label>
+          }
+        </fieldset>
+      }
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" [disabled]="busy || form.invalid">Salvar rascunho</button>
+        <button type="button" class="demo-primary" [disabled]="busy || form.invalid" (click)="save(true)">Publicar cardápio</button>
+      </div>
+    </form>
+    <article class="overflow-hidden rounded-xl" [style.background-color]="form.controls.backgroundColor.value">
+      @let primary = form.controls.primaryColor.value;
+      <header class="bg-cover bg-center p-4" [style.background-color]="primary"
+        [style.background-image]="previews.cover ? 'linear-gradient(#0009,#0009),url(' + previews.cover + ')' : null"
+        [style.color]="previews.cover ? '#fff' : textColor(primary)">
+        @if (previews.logo; as logo) { <img class="size-12 rounded object-cover" [src]="logo" alt="Logo do restaurante"> }
+        <p>Prévia do cardápio</p>
+        <h2>{{ api.establishment?.name }}</h2>
+        <p class="whitespace-pre-wrap wrap-anywhere">{{ form.controls.description.value }}</p>
+      </header>
+      <div class="flex gap-2 overflow-x-auto p-3" aria-label="Categorias visíveis">
+        @for (category of categories; track category.categoryId) {
+          @if (!category.parentId && visible.has(category.categoryId)) {
+            <span class="demo-badge shrink-0">{{ category.name }}</span>
+          }
+        }
+      </div>
+    </article>
+  </div>
+} @else if (!busy) { <button (click)="load()">Tentar novamente</button> }

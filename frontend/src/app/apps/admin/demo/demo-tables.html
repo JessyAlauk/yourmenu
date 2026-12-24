@@ -1,0 +1,65 @@
+<h1 class="text-2xl font-bold sm:text-4xl">Mesas</h1>
+<p class="demo-muted mb-3">Cadastre mesas e acompanhe os atendimentos.</p>
+<div class="mb-3 flex flex-wrap gap-2"><button (click)="cadastro.set(true)" [attr.aria-pressed]="cadastro()">Cadastrar</button><button (click)="cadastro.set(false)" [attr.aria-pressed]="!cadastro()">Consultar</button></div>
+@if (cadastro()) {
+  <form class="demo-card grid gap-3" (submit)="$event.preventDefault(); cadastrar()">
+    <label>Quantidade de mesas<input type="number" min="1" max="200" required [formControl]="quantidade"></label>
+    <p class="demo-muted">A numeração é automática. Informe 1 para cadastrar uma única mesa.</p>
+    <div><button class="demo-primary" type="submit">Cadastrar</button></div>
+  </form>
+} @else {
+  <div class="demo-grid">
+    @for (mesa of state.mesas(); track mesa.numero) {
+      <article class="demo-card"><h3>Mesa {{ numeroMesa(mesa.numero) }}</h3>
+        <span class="demo-badge" [class.demo-free]="!mesa.emUso">{{ mesa.emUso ? 'Em uso' : 'Disponível' }}</span>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button (click)="abrir(mesa.numero, 'mesa')">{{ mesa.emUso ? 'Ver atendimento' : 'Abrir atendimento' }}</button>
+          @if (!mesa.emUso) { <button class="demo-danger" (click)="abrir(mesa.numero, 'excluir')">Excluir</button> }
+        </div>
+      </article>
+    } @empty { <p>Nenhuma mesa cadastrada.</p> }
+  </div>
+}
+@if (etapa(); as pagina) {
+  <demo-dialog [titulo]="titulo()" (fechado)="etapa.set(null)">
+    @switch (pagina) {
+      @case ('mesa') {
+        <p class="demo-badge mb-3" [class.demo-free]="!selecionada()?.emUso">{{ selecionada()?.emUso ? 'Em uso' : 'Disponível' }}</p>
+        @if (!selecionada()?.emUso) { <p class="demo-muted mb-2">Vincule uma comanda para iniciar o atendimento.</p> }
+        <section class="demo-card mb-3"><h3>Vincular comanda</h3>
+          @if (state.elegiveis().length) {
+            <form class="my-2 grid gap-2" (submit)="$event.preventDefault(); vincular()">
+              <label>Comanda aberta<select [formControl]="vinculo"><option [ngValue]="null">Selecione uma comanda</option>
+                @for (item of state.elegiveis(); track item.numero) {
+                  <option [ngValue]="item.numero">#{{ item.numero }} · {{ state.cliente(item.telefoneCliente)?.nome || item.telefoneCliente }}</option>
+                }
+              </select></label>
+              <div><button class="demo-primary" type="submit">Vincular à mesa</button></div>
+            </form>
+          } @else { <p class="demo-muted mb-2">Nenhuma comanda aberta disponível para vincular.</p> }
+          <button (click)="etapa.set('manual')">Abrir comanda manualmente</button>
+        </section>
+        <section class="demo-card mb-3"><h3>Comandas abertas ({{ state.abertas(mesa()).length }})</h3>
+          @for (item of state.abertas(mesa()); track item.numero) {
+            <div class="my-2 flex flex-wrap justify-between gap-2"><div><strong>Comanda #{{ item.numero }}</strong>
+              <p>{{ state.cliente(item.telefoneCliente)?.nome || item.telefoneCliente }} · {{ dinheiro(total(item)) }}</p>
+              <p class="demo-muted">{{ item.entregaPendente ? 'Entrega pendente' : 'Sem entrega pendente' }}</p></div>
+              <div class="flex flex-wrap gap-2"><button (click)="verComanda(item.numero)">Ver comanda</button>
+              @if (item.entregaPendente) { <button (click)="entregar(item.numero)">Simular entrega</button> }</div>
+            </div>
+          } @empty { <p class="demo-muted">Nenhuma comanda aberta.</p> }
+        </section>
+        @if (selecionada()?.emUso) { <button (click)="solicitarFechamento()">Fechar atendimento</button> }
+      }
+      @case ('manual') { <demo-command-form (criada)="etapa.set('mesa')" /><button class="mt-2" (click)="etapa.set('mesa')">Voltar à mesa</button> }
+      @case ('excluir') { <p class="mb-3">As comandas anteriores continuam consultáveis.</p><button class="demo-danger" (click)="excluir()">Confirmar exclusão</button> }
+      @case ('fechar') { <p class="mb-3">A mesa ficará disponível. As comandas abertas, se houver, serão fechadas.</p><button class="demo-primary" (click)="fechar()">Confirmar fechamento</button> }
+      @case ('fechada') {
+        @for (item of fechadas(); track item.numero) {
+          <p class="mb-2 flex flex-wrap justify-between gap-2">#{{ item.numero }} · {{ dinheiro(total(item)) }} <button (click)="verComanda(item.numero)">Ver comanda</button></p>
+        } @empty { <p>Nenhuma comanda ficou pendente de baixa neste atendimento.</p> }
+      }
+      @case ('comanda') { <demo-command-detail [numero]="comanda()" /> }
+    }
+  </demo-dialog>
+}

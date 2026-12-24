@@ -1,0 +1,26 @@
+<h1 class="text-2xl font-bold sm:text-4xl">Comandas</h1>
+<p class="demo-muted mb-3">Consulte as comandas e registre baixas.</p>
+<button class="demo-primary mb-3" (click)="manual.set(true)">Abrir comanda manualmente</button>
+<form [formGroup]="filtros" (submit)="$event.preventDefault()" class="demo-card mb-3 flex flex-wrap gap-3">
+  <label>Número da comanda<input formControlName="numero" inputmode="numeric" placeholder="Ex. 103"></label>
+  <label>Status<select formControlName="status"><option value="">Todos os status</option>@for (status of statuses; track status) { <option>{{ status }}</option> }</select></label>
+</form>
+<section class="demo-card grid gap-3" aria-live="polite" aria-label="Resultados da busca">
+  @for (comanda of comandas(); track comanda.numero) {
+    <article class="flex flex-wrap items-center justify-between gap-2">
+      <div><strong>#{{ comanda.numero }} · {{ comanda.numeroMesa ? 'Mesa ' + numeroMesa(comanda.numeroMesa) : 'Sem mesa' }}</strong>
+        <p class="demo-muted">{{ comanda.status }} · {{ comanda.status === 'Cancelada' ? 'Sem cobrança' : dinheiro(total(comanda)) }}</p></div>
+      <button (click)="detalhe.set(comanda.numero)">Ver comanda</button>
+    </article>
+  } @empty { <p>Nenhuma comanda encontrada.</p> }
+</section>
+@if (manual()) {
+  <demo-dialog titulo="Abrir comanda manualmente" (fechado)="manual.set(false)">
+    <demo-command-form (criada)="manual.set(false); detalhe.set($event.numero)" />
+  </demo-dialog>
+}
+@if (detalhe(); as numero) {
+  <demo-dialog [titulo]="'Comanda #' + numero" (fechado)="detalhe.set(null)">
+    <demo-command-detail [numero]="numero" />
+  </demo-dialog>
+}

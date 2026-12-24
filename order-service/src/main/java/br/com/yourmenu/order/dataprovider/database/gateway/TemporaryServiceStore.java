@@ -25,6 +25,13 @@ public class TemporaryServiceStore {
                 """).param("slug", slug).query(Establishment.class).optional();
     }
 
+    public Optional<Occupancy> openForTable(UUID scope, int number) {
+        return jdbc.sql("""
+                SELECT occupancy_id, table_number, opened_at, closed_at FROM tb_occupancy
+                WHERE establishment_id = :scope AND table_number = :number AND closed_at IS NULL FOR UPDATE
+                """).param("scope", scope).param("number", number).query(Occupancy.class).optional();
+    }
+
     public boolean open(UUID scope, UUID id, int tableNumber, OffsetDateTime now) {
         return jdbc.sql("""
                 INSERT INTO tb_occupancy (occupancy_id, table_number, opened_at, establishment_id)
@@ -79,7 +86,7 @@ public class TemporaryServiceStore {
                 FROM tb_customer_session s JOIN tb_temporary_customer c ON c.customer_id = s.customer_id
                 JOIN tb_tab t ON t.temporary_customer_id = c.customer_id
                 JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
-                WHERE s.session_id = :id AND c.establishment_id = :scope AND o.establishment_id = :scope AND s.expires_at > :now AND o.closed_at IS NULL
+                WHERE s.session_id = :id AND c.establishment_id = :scope AND o.establishment_id = :scope AND s.expires_at > :now AND o.closed_at IS NULL AND t.cancelled_at IS NULL
                 """).param("id", id).param("scope", scope).param("now", now).query(CustomerSession.class).optional();
     }
 
@@ -96,7 +103,7 @@ public class TemporaryServiceStore {
                                 WHERE p.tab_id = t.tab_id AND p.status = 'CLOSED'), 0)
                        END AS closed_total
                 FROM tb_tab t JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
-                WHERE o.occupancy_id = :id AND o.establishment_id = :scope ORDER BY t.tab_number
+                WHERE o.occupancy_id = :id AND o.establishment_id = :scope AND t.cancelled_at IS NULL ORDER BY t.tab_number
                 """).param("id", id).param("scope", scope).query(FinancialTab.class).list();
     }
 
@@ -108,19 +115,74 @@ public class TemporaryServiceStore {
                 """).param("id", id).param("scope", scope).query(Boolean.class).single();
     }
 
+    public void registerLegacyTable(UUID scope, int number) {
+        jdbc.sql("""
+                INSERT INTO tb_table_counter (establishment_id, last_number) VALUES (:scope, :number)
+                ON CONFLICT (establishment_id) DO UPDATE
+                SET last_number = greatest(tb_table_counter.last_number, excluded.last_number)
+                """).param("scope", scope).param("number", number).update();
+        jdbc.sql("""
+                INSERT INTO tb_administrative_table (establishment_id, table_number)
+                VALUES (:scope, :number) ON CONFLICT DO NOTHING
+                """).param("scope", scope).param("number", number).update();
+    }
+
+    public Optional<Integer> tableForEntryCode(UUID scope, UUID code, boolean lock) {
+        return jdbc.sql("""
+                SELECT table_number FROM tb_administrative_table
+                WHERE establishment_id = :scope AND entry_code = :code AND active
+                """ + (lock ? " FOR UPDATE" : ""))
+                .param("scope", scope).param("code", code).query(Integer.class).optional();
+    }
+
+    public Optional<CustomerRegistration> registration(UUID scope, UUID occupancyId, String phone) {
+        return jdbc.sql("""
+                SELECT c.customer_id, t.tab_id, t.tab_number, c.adult
+                FROM tb_temporary_customer c JOIN tb_tab t ON t.temporary_customer_id = c.customer_id
+                WHERE c.establishment_id = :scope AND c.occupancy_id = :occupancy AND c.phone = :phone
+                    AND t.cancelled_at IS NULL
+                """).param("scope", scope).param("occupancy", occupancyId).param("phone", phone)
+                .query(CustomerRegistration.class).optional();
+    }
+
+    public record CustomerRegistration(UUID customerId, UUID tabId, long tabNumber, boolean adult) {}
+
+    public void requireActiveTabLock(UUID id) {
+        jdbc.sql("SELECT tab_id FROM tb_tab WHERE tab_id = :id AND cancelled_at IS NULL FOR UPDATE")
+                .param("id", id).query(UUID.class).optional().orElseThrow(() ->
+                        new br.com.yourmenu.order.core.exception.OrderException(
+                                br.com.yourmenu.order.core.exception.OrderException.Code.ORDER_NOT_FOUND, "The order was not found"));
+    }
+
+    public void lockAttendanceTableForOccupancy(UUID scope, UUID id) {
+        jdbc.sql("""
+                SELECT t.table_number FROM tb_administrative_table t JOIN tb_occupancy o USING (establishment_id, table_number)
+                WHERE o.establishment_id = :scope AND o.occupancy_id = :id FOR UPDATE OF t
+                """).param("scope", scope).param("id", id).query(Integer.class).optional();
+    }
+
+    public void lockAttendanceTable(UUID scope, int number) {
+        jdbc.sql("SELECT table_number FROM tb_administrative_table WHERE establishment_id = :scope AND table_number = :number FOR UPDATE")
+                .param("scope", scope).param("number", number).query(Integer.class).optional();
+    }
+
     public void close(UUID scope, UUID id, OffsetDateTime now) {
+        jdbc.sql("SELECT tab_id FROM tb_tab WHERE occupancy_id = :id ORDER BY tab_id FOR UPDATE")
+                .param("id", id).query(UUID.class).list();
         var drafts = """
                 SELECT p.order_id FROM tb_order p JOIN tb_tab t ON t.tab_id = p.tab_id
                 JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
-                WHERE t.occupancy_id = :id AND o.establishment_id = :scope AND p.status = 'DRAFT'
+                WHERE t.occupancy_id = :id AND o.establishment_id = :scope AND p.status = 'DRAFT' AND t.cancelled_at IS NULL
                 """;
         jdbc.sql("DELETE FROM tb_order_item WHERE order_id IN (" + drafts + ")").param("id", id).param("scope", scope).update();
         jdbc.sql("DELETE FROM tb_order WHERE order_id IN (" + drafts + ")").param("id", id).param("scope", scope).update();
         jdbc.sql("""
                 UPDATE tb_tab t SET closed_total = COALESCE(
                     (SELECT SUM(p.total) FROM tb_order p WHERE p.tab_id = t.tab_id AND p.status = 'CLOSED'), 0)
-                WHERE t.occupancy_id = :id AND EXISTS (SELECT 1 FROM tb_occupancy WHERE occupancy_id = :id AND establishment_id = :scope)
+                WHERE t.occupancy_id = :id AND t.cancelled_at IS NULL AND EXISTS (SELECT 1 FROM tb_occupancy WHERE occupancy_id = :id AND establishment_id = :scope)
                 """).param("id", id).param("scope", scope).update();
+        jdbc.sql("UPDATE tb_tab SET identity_phone = NULL WHERE occupancy_id = :id")
+                .param("id", id).update();
         jdbc.sql("DELETE FROM tb_temporary_customer WHERE occupancy_id = :id AND establishment_id = :scope").param("id", id).param("scope", scope).update();
         jdbc.sql("UPDATE tb_occupancy SET closed_at = :now WHERE occupancy_id = :id AND establishment_id = :scope")
                 .param("id", id).param("scope", scope).param("now", now).update();
@@ -159,7 +221,7 @@ public class TemporaryServiceStore {
                 FROM tb_tab t JOIN tb_occupancy o ON o.occupancy_id = t.occupancy_id
                 WHERE t.tab_number = :number AND o.establishment_id = :scope
                 """;
-        return jdbc.sql(lock ? sql + " FOR UPDATE OF t" : sql)
+        return jdbc.sql(lock ? sql + " AND t.cancelled_at IS NULL FOR UPDATE OF t" : sql)
                 .param("number", number).param("scope", scope)
                 .query(FinancialTab.class)
                 .optional();

@@ -7,6 +7,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class MenuItemEntityMapper {
     public MenuItemDomain toMenuItemDomain(MenuItemEntity item) {
-        return new MenuItemDomain(item.menuItemId(), item.name(), item.alcoholic(), item.unitPrice(), item.available());
+        return new MenuItemDomain(item.menuItemId(), item.name(), item.alcoholic(), item.unitPrice(), item.available(), item.description(), item.categoryId(), item.photoId());
     }
 }

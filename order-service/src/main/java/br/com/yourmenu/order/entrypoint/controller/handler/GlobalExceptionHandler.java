@@ -1,6 +1,7 @@
 package br.com.yourmenu.order.entrypoint.controller.handler;
 
 import br.com.yourmenu.order.core.exception.OrderException;
+import br.com.yourmenu.order.core.usecase.OccupancyService.TableLinkRequiredException;
 import br.com.yourmenu.order.entrypoint.controller.dto.responses.ErrorResponseDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -43,6 +45,22 @@ public class GlobalExceptionHandler {
             CannotCreateTransactionException.class})
     ResponseEntity<ErrorResponseDTO> databaseUnavailable() {
         return error(HttpStatus.SERVICE_UNAVAILABLE, "ORDER_STORE_UNAVAILABLE", "The order store is temporarily unavailable");
+    }
+
+    @ExceptionHandler(TableLinkRequiredException.class)
+    ResponseEntity<ErrorResponseDTO> tableLinkRequired() {
+        return error(HttpStatus.CONFLICT, "TABLE_LINK_REQUIRED",
+                "Link an open tab via PUT /admin/tables/{number}/tabs/{tabNumber} to start the occupancy");
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ErrorResponseDTO> responseStatus(ResponseStatusException failure) {
+        return switch (failure.getStatusCode().value()) {
+            case 400 -> invalidRequest();
+            case 404 -> error(HttpStatus.NOT_FOUND, "NOT_FOUND", "The requested resource was not found");
+            case 409 -> error(HttpStatus.CONFLICT, "CONFLICT", "The request conflicts with the current state");
+            default -> internalError(failure);
+        };
     }
 
     @ExceptionHandler(Exception.class)

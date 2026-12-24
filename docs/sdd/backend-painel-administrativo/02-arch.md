@@ -1,0 +1,142 @@
+# Arch
+
+- Revisão 4
+- Plan de entrada [revisão 2 confirmada](01-plan.md)
+- Status **Confirmado**
+- Entradas adicionais [controle](00-execucao.md), [atendimento temporário](../atendimento-temporario/01-plan.md), [estabelecimentos](../estabelecimentos-mesa-no-ponto/01-plan.md), código e migrações vigentes dos serviços.
+
+A revisão 2 substitui a revisão 1, cuja aprovação foi invalidada após os conflitos registrados em [Implementation 1](03-implementation.md).
+
+A revisão 3 incorpora os achados obrigatórios de [Review 1](05-review.md): status HTTP dos fluxos novos e compatibilidade do cadastro legado de itens. As decisões confirmadas na revisão 2 permanecem como referência histórica.
+
+A revisão 4 responde à [Review 2](05-review.md) e ao bloqueio de [Implementation 5](03-implementation.md) em CA-08. O delta abaixo completa a persistência do snapshot público sem alterar os demais fluxos confirmados nas revisões anteriores.
+
+## Stack e decisões
+
+Preservar Java 25, Spring Boot 4.1.1, Gradle Wrapper 9.8.1, PostgreSQL 16 e driver 42.7.15 em order-service. Usar Flyway, transações Spring, JDBC para as operações compostas e repositórios existentes para entidades já mapeadas. Manter Spring Boot Test/JUnit e Compose com PostgreSQL 16 e Kafka 4.2.1. Conferência de versões feita nos builds, wrapper e Compose do projeto. Nenhuma evolução Java/Angular é necessária para esta entrega de back-end.
+
+Centralizar identidade operacional, mesas, ocupação, catálogo, configuração, baixa e consultas no order-service, que já concentra as transações de atendimento. O cadastro do customer-service tem contrato próprio e permanece independente. Kitchen-service e a publicação via outbox existente mantêm seus contratos. Não há arquivo de front-end neste inventário.
+
+## Componentes e fluxos
+
+- O código estável do QR identifica a mesa dentro do estabelecimento. Ler o QR valida a mesa sem abrir ocupação. O ingresso autenticado pelos dados do cliente cria uma comanda nova e vincula na mesma transação. Na abertura manual, a equipe cria a comanda sem mesa e sem iniciar sessão de cliente; vincula em operação separada. A seleção administrativa também é somente leitura.
+- Os links existentes usam UUID de ocupação. Os endpoints públicos atuais permanecem; o identificador é resolvido primeiro por código ativo de mesa e depois por ocupação legada aberta. Uma ocupação legada encerrada não autoriza retorno ou reabertura. Um retorno usa o código estável da mesa e recebe nova comanda e nova sessão. O cadastro persistente conserva telefone e nascimento e não é exposto via URL ou histórico.
+- O POST administrativo legado de abertura de ocupação continua disponível durante a transição de clientes. O modo novo será ativado por configuração de implantação após migrar consumidores desse POST. Em modo novo, esse POST responde 409 com código `TABLE_LINK_REQUIRED` e indicação do fluxo substituto. O ambiente de aceite usa modo novo e confirma que nenhuma seleção ou abertura de link sem ingresso ocupa a mesa. As ocupações já ativas seguem até concluir.
+- O fechamento bloqueia pedidos enviados ainda sem entrega, descarta rascunhos e purga vínculos temporários e sessões na mesma transação que fecha e congela valores. Identidade persistente fica independente da sessão e da comanda histórica. Baixa integral existente continua por número de comanda.
+- Cancelar comanda aberta exige motivo, ausência de envio histórico e nenhuma baixa. Enviar, cancelar e fechar disputam bloqueios comuns, evitando estado misto. Cancelamento não libera a mesa.
+- Catálogo e personalização têm armazenamento por estabelecimento. O cardápio público obtém somente a configuração publicada e itens públicos ativos. As imagens ficam em armazenamento do próprio serviço no PostgreSQL, com conteúdo validado antes da transação de substituição.
+- Relatórios leem eventos agregáveis de ingresso, itens de pedidos entregues e registros de baixa. O fechamento ou a purga não elimina os fatos de relatório. Ingressos são registrados uma única vez por número interno da nova comanda, sem identificador de cliente no fato persistido.
+
+## Contratos e persistência
+
+Prefixo comum `/establishments/{slug}`; operações em `/admin` exigem papel ADMIN e autorização no estabelecimento. Ingresso público mantém CSRF, cookie e escopo dos endpoints atuais. Consultas usam 404 para identificadores ausentes ou de outro estabelecimento. Body inválido retorna 400, estado concorrente ou incompatível 409, sem persistência parcial. O GlobalExceptionHandler trata ResponseStatusException antes do fallback genérico e traduz 400/404/409 para o ErrorResponseDTO existente, com códigos genéricos estáveis INVALID_REQUEST, NOT_FOUND e CONFLICT, respectivamente, e mensagens públicas controladas. Os tratamentos anteriores de OrderException, validação, indisponibilidade e erro inesperado preservam seus códigos, mensagens, formato e status. Nenhuma exceção interna, stack trace ou motivo não sanitizado sai na resposta.
+
+| Rota relativa | Contrato |
+| --- | --- |
+| GET/POST /admin/tables | Lista números, disponibilidade e código/link de ingresso. POST recebe `quantity` inteiro 1–200 e devolve 201 com lote crescente. |
+| DELETE /admin/tables/{number} | Desativa mesa disponível, 204. Mesa ocupada resulta em 409 e não reutiliza números. |
+| GET /occupancies/{id}/availability; POST /occupancies/{id}/customers | Aceitam código estável ou identificador de ocupação legada válida. POST mantém `phone,dateOfBirth`, retorno `tabId,tabNumber` e cookie. Vínculo e abertura são atômicos. |
+| POST /admin/tabs | Recebe `phone,dateOfBirth,firstName?,lastName?,email?`; responde 201 com número, status aberta e mesa ausente. Valida formato e divergência de nascimento com cadastro persistente. |
+| PUT /admin/tables/{number}/tabs/{tabNumber} | Vincula uma comanda aberta elegível. Retorna mesa e ocupação atuais. Repetição na mesma ocupação devolve o vínculo; conflito com outra mesa retorna 409. |
+| GET /admin/tabs; GET /admin/tabs/{number}/detail | Filtros `number,status` combináveis, página/limite, ordenação por número decrescente. Status `OPEN,AWAITING_PAYMENT,PAID,CANCELLED`. O detalhe novo usa mesa anulável e inclui estado, itens e valores congelados, sem dados pessoais após purga. A consulta antiga de extrato permanece separada. |
+| PUT /admin/tabs/{number}/cancellation | Recebe `reason` obrigatório, preserva itens/valores de referência e marca cancelada. 409 se já houve envio ou estado incompatível. |
+| GET /admin/tabs/{number} | Exclusivo do ExternalPaymentController. Preserva o DTO Statement e sua semântica de extrato financeiro, com número de mesa inteiro. Uma comanda sem mesa continua fora desse contrato; o detalhe novo a atende. |
+| PUT /occupancies/{id}/closure; PUT /admin/tabs/{number}/payment | Preservam contrato vigente. Entrega pendente bloqueia fechamento. Comanda cancelada é ignorada no fechamento e recusada na baixa. Repetir baixa retorna o registro confirmado. |
+| GET/POST /admin/categories; PATCH/DELETE /admin/categories/{id} | Nome, descrição?, pai?, símbolo?; pai deve ser da raiz e do mesmo estabelecimento. Exclusão com filhos ou itens retorna 409. |
+| PUT /admin/categories/{id}/icon; PUT /admin/menu-items/{id}/photo | Upload multipart e substituição atômica. Ícone valida PNG/JPEG/WebP, até 2 MB e 1.024 px em ambos os eixos, decodificação real e extensão irrelevante. Foto, logo e capa adotam limite operacional de 5 MB e 2.048 px por eixo nos mesmos formatos. WebP deve ter decoder explícito. |
+| Rotas atuais de /menu-items e /admin/menu-items; DELETE /admin/menu-items/{id} | DTOs ganham campos aditivos de categoria/foto. POST sem categoryId usa a categoria padrão local independentemente da flag de atendimento. PATCH sem categoryId preserva a associação. Quando categoryId é fornecido, deve identificar uma categoria válida no estabelecimento, com 404 para ausência ou outro estabelecimento e 400 para formato inválido. Nulo explícito é tratado como ausência no contrato legado. DELETE desativa o item e preserva as referências do pedido. Pedidos já lançados preservam descrição, quantidade e preço. |
+| GET/PUT /admin/menu-settings/draft; PUT /admin/menu-settings/published; GET /menu-settings | Rascunho de descrição, cores, IDs de mídias e categorias visíveis. Publicação copia em uma transação. Público lê somente snapshot publicado, com metadados mínimos das categorias publicadas efetivamente visíveis (id, nome, descrição, parentId, símbolo e referência pública de ícone). Pai oculto oculta filhas. Exposição aditiva no GET existente, sem rota pública de administração ou dados de rascunho. |
+| PUT /admin/menu-settings/draft/{logo ou cover}; GET /menu-media/{id} | Upload restrito a ADMIN e leitura pública apenas para mídia efetivamente publicada ou vinculada a item/categoria pública. Mídia anterior permanece até deixar de ser referenciada por qualquer versão. |
+| GET /admin/reports?from=YYYY-MM-DD&to=YYYY-MM-DD | Intervalo inclusivo em datas locais, validado; Hoje e Últimos 7 são combinações dos parâmetros. Retorna `timeZone,trafficByHour,peak,products,cashEntries`. `cashEntries` contém total e série de entradas por data local da baixa, sem campos de saída ou saldo. Dinheiro em decimal de escala 2. Sem dados, listas vazias, pico nulo e total de entradas zero. |
+
+**Dados.** V7 aditiva cria catálogo de mesas com código UUID aleatório e exclusão lógica, contador crescente por estabelecimento, cadastro de identidade com unicidade de estabelecimento e telefone normalizado, vínculo temporário da identidade à comanda manual, colunas de cancelamento e eventos de ingresso por comanda. Permitir `occupancy_id` e `table_number` nulos em comandas não vinculadas, manter ambos consistentes e preservar FKs existentes para vinculadas. V8 adiciona categorias e mídias, referência de categoria e foto em itens, colunas anuláveis de descrição no catálogo e no snapshot de item de pedido, rascunho e versão publicada. V9 adiciona timezone IANA configurável por estabelecimento com default `America/Sao_Paulo`, e índices por data de ingresso, baixa e pedido elegível. Relatórios somam quantidades entregues no período pela data de entrega e excluem canceladas. Converter datas locais em intervalo de instantes semiaberto, respeitando a zona do estabelecimento.
+
+**Categoria padrão local.** V10 registra uma associação única por estabelecimento à categoria padrão, com FK composta e proteção contra exclusão. Reaproveitar a raiz Cardápio criada por V8 onde presente. Onde ausente, escolher um nome de raiz livre a partir de Cardápio, com sufixo determinístico se houver colisão; não reclassificar itens que já têm categoria. Para estabelecimentos criados após V10, inicializar sob bloqueio da linha do estabelecimento no primeiro POST legado sem categoria. A resolução é atômica com a inserção, não depende de nome ou flag após registrar a associação e funciona em concorrência. Sem publicação anterior, criar a publicação inicial com a categoria padrão visível. Havendo publicação anterior, conservar suas escolhas, inclusive ocultação explícita, e oferecer a categoria no rascunho para publicação normal. V8 e V9 já aplicadas permanecem imutáveis.
+
+**Snapshot de pedido.** A descrição opcional parte de `tb_menu_item.description`, passa por entidade, mapper e domínio de catálogo, e é copiada em `InsertOrderUseCase` junto ao nome, preço e quantidade. O domínio, entidade e mapper de item de pedido transportam esse valor até `tb_order_item.description` e nas leituras seguintes. A transição de estado do item preserva o snapshot. Sobrecargas com as assinaturas atuais de `OrderItemDomain` e `MenuItemDomain` delegam com descrição nula e preservam fonte de testes/consumidores existentes. A edição de catálogo sem o campo de descrição preserva seu valor, e o detalhe novo lê a descrição do item de pedido, sem cruzar com o catálogo atual. O extrato legado, os DTOs públicos de pedido e o payload de cozinha mantêm suas estruturas. Alteração ou desativação do item de catálogo não afeta pedidos previamente gravados.
+
+**Bloqueios.** Lock na linha da mesa antes de buscar/criar ocupação e depois na comanda. Encerramento serializa na mesa e bloqueia comandas em ordem de chave; envio e cancelamento usam o mesmo lock de comanda e não adquirem mesa depois dele. A reserva do intervalo do lote e inserções compartilham transação. Repetições de baixa usam PK existente. O ingresso usa unicidade de identidade, valida data existente e deduplica a comanda ativa do cliente na ocupação, sem novo evento em repetição. Após o commit, o processamento de Kafka continua assíncrono.
+
+**Evolução.** Não alterar V1–V9 já aplicadas. Gerar catálogo de mesas a partir dos números históricos e iniciar contadores acima do máximo por estabelecimento. Preservar vínculos, números, pedidos em trânsito e baixa. A data de nascimento não existe no legado temporário: não inventar nem copiar um valor. Os clientes legados seguem na sessão atual e constituem identidade persistente na primeira identificação posterior que fornecer nascimento válido. Itens antigos recebem categoria local padrão publicada que preserva visibilidade. Não estimar contagem pessoal histórica. Descrições de itens legados sem snapshot permanecem nulas, pois o catálogo atual não registra seu valor histórico. Em QA validar migração de cópia representativa, parada coordenada de instâncias legadas antes de permitir comandas sem mesa, backup e restauração ensaiada. Até aprovação dos consumidores, manter o modo legado desligando a ativação do novo fluxo; após gravar comandas avulsas, versões antigas não retornam por rollback de binário. Usar recuperação por correção à frente ou restauração coordenada.
+
+### Snapshot público de categorias em V11
+
+Criar `tb_published_menu_category` com chave `(establishment_id, category_id)` e nome, descrição, símbolo, `parent_id` e `icon_id` copiados. FK composta para mídia do mesmo estabelecimento, FK autorreferente composta diferível para pai publicado e FK para o estabelecimento. Nenhuma FK do snapshot para a categoria mutável: depois de excluir uma categoria de rascunho elegível, sua representação pública continua intacta até republicar. Referências de mídia anteriores ficam protegidas enquanto publicadas. Preservar V1–V10 e seus checksums.
+
+**Backfill.** Ler exclusivamente a linha de configuração com `published=true` e as categorias selecionadas por ela no instante da migração, com filtro de escopo e de pai. `visible_categories=NULL` na configuração publicada legada conserva o significado de todas as categorias elegíveis naquele instante; lista vazia publica nenhuma. Sem linha publicada, não copiar categorias de rascunho nem criar publicação por dedução. Para configurações publicadas, o legado não gravava metadados históricos: o backfill captura a projeção então servida, sem recuperar versões anteriores nem ler a configuração de rascunho. A partir de V11 o GET público nunca volta à tabela mutável para metadados ou visibilidade.
+
+**Publicação.** Sob o mesmo lock de estabelecimento das edições do catálogo e do rascunho, gravar configuração publicada e substituir as linhas do snapshot em uma única transação. Selecionar por UUID no escopo, incluir filha somente quando seu pai raiz também estiver selecionado e descartar UUIDs que deixaram de existir. Materializar inclusive a seleção de todas as categorias, para não incluir automaticamente uma categoria criada depois. Falha reverte configuração e snapshot juntos. O GET existente usa leitura consistente da configuração e snapshot, devolvendo `visibleCategories` e `categories` derivados das mesmas linhas. Edição de nome, descrição, símbolo, pai ou ícone, criação ou exclusão em rascunho só muda a representação pública após nova publicação. O GET de rascunho mantém o contrato atual.
+
+**Itens e mídia.** A lista pública de itens continua refletindo alterações operacionais de disponibilidade, preço e foto, sem criar uma nova publicação de itens. Para catálogo publicado ela inclui somente itens disponíveis com preço e categoria presente no snapshot do mesmo estabelecimento. O filtro não vale para a consulta administrativa. Sem publicação, a lista legada de itens disponíveis e com preço permanece disponível para continuidade operacional, mas nenhuma categoria de rascunho ou seu ícone é projetado pelo GET de configurações. A autorização de foto pública reutiliza a mesma elegibilidade da lista pública; a de ícone depende exclusivamente do snapshot, e logo/capa da configuração publicada. Assim, após trocar um ícone no rascunho, o antigo continua público e o novo só fica público após publicar, salvo se já for referenciado por outro ativo público elegível. Identificadores ausentes, de outro estabelecimento ou de mídia privada respondem 404.
+
+**Categoria padrão V10.** A associação protegida existente permanece. Quando o primeiro POST sem categoria em estabelecimento novo, ou ainda sem publicação, dispara a publicação inicial do mecanismo V10, gravar o snapshot inicial da categoria padrão na mesma transação (uma única vez, junto da criação efetiva da configuração publicada). Não regenerar snapshot de publicação existente ao cadastrar item legado; respeitar também categoria padrão deliberadamente oculta. A exclusão de categoria padrão continua rejeitada. O contrato de POST, extrato e caixa permanece o mesmo.
+
+## Inventário de arquivos
+
+Prefixo Java `J=order-service/src/main/java/br/com/yourmenu/order/`, migration `M=order-service/src/main/resources/db/migration/`, testes `T=order-service/src/test/java/br/com/yourmenu/order/`.
+
+| Caminho | Operação | Responsabilidade | Executor | Atividades e critérios |
+| --- | --- | --- | --- | --- |
+| M: V7__administrative_attendance.sql | Criar | Mesas, contador, identidade, fatos de ingresso, cancelamento e backfill | Implementation | AT-01–03, CA-01–06 |
+| M: V8__administrative_catalog_and_publication.sql | Criar | Categorias, mídia, snapshots e publicação | Implementation | AT-04/05, CA-07/08 |
+| M: V9__administrative_reporting.sql | Criar | Zona e índices de relatório | Implementation | AT-06, CA-09 |
+| M: V11__published_menu_category_snapshot.sql | Criar | Tabela, FKs, backfill da projeção publicada | Implementation | AT-05, CA-08 |
+| M: V10__legacy_menu_default_category.sql | Criar | Associação da categoria padrão e backfill compatível com bases V9 | Implementation | AT-01/04, CA-01/07 |
+| J: entrypoint/controller/handler/GlobalExceptionHandler.java | Alterar | Mapear erros novos 400/404/409 para DTO sem alterar handlers/payloads legados | Implementation | AT-01–06, CA-01–09 |
+| J: entrypoint/controller/AdministrativeAttendanceController.java; core/usecase/AdministrativeAttendanceService.java; dataprovider/database/gateway/AdministrativeAttendanceStore.java | Criar | DTOs como records dos endpoints de mesas e comandas; transações, histórico e cadastro | Implementation | AT-01–03, CA-01–06 |
+| J: entrypoint/controller/OccupancyController.java; core/usecase/OccupancyService.java; dataprovider/database/gateway/TemporaryServiceStore.java | Alterar | Ingresso legado/novo, abertura e purga | Implementation | AT-01–03, CA-01/03–06 |
+| J: core/usecase/SubmitOrderUseCase.java; dataprovider/database/gateway/OrderGatewayImpl.java; dataprovider/database/repository/TabRepository.java; core/usecase/ExternalPaymentService.java | Alterar | Serialização de envio, estado e preservação de baixa | Implementation | AT-03, CA-05/06 |
+| J: entrypoint/controller/AdministrativeCatalogController.java; core/usecase/AdministrativeCatalogService.java; dataprovider/database/gateway/AdministrativeCatalogStore.java | Criar | DTOs, categorias, validação de mídia, publicação e leitura do snapshot público; alvo do delta V11 em Service e Store | Implementation | AT-04/05, CA-07/08 |
+| J: entrypoint/controller/MenuItemController.java; entrypoint/controller/dto/responses/GetMenuItemResponseDTO.java; entrypoint/controller/dto/mapper/MenuItemMapper.java; core/domain/MenuItemDomain.java; dataprovider/database/entity/MenuItemEntity.java; dataprovider/database/mapper/MenuItemEntityMapper.java; dataprovider/database/gateway/MenuItemGatewayImpl.java; dataprovider/database/repository/MenuItemRepository.java | Alterar | Extensão aditiva de itens, categoria padrão via gateway, foto, exclusão e visibilidade. Delta V11 apenas em MenuItemGatewayImpl.java e MenuItemRepository.java para filtro de itens e bootstrap da publicação padrão | Implementation | AT-04/05, CA-07/08 |
+| J: core/domain/OrderItemDomain.java; core/usecase/InsertOrderUseCase.java; dataprovider/database/entity/OrderItemEntity.java; dataprovider/database/mapper/OrderEntityMapper.java | Alterar | Propagar e preservar a descrição congelada desde a inserção até a reconstituição do item | Implementation | AT-04, CA-07 |
+| J: entrypoint/controller/AdministrativeReportsController.java; core/usecase/AdministrativeReportsService.java; dataprovider/database/gateway/AdministrativeReportsStore.java | Criar | Calendário, métricas e DTO do relatório | Implementation | AT-06, CA-09 |
+| J: config/SecurityConfiguration.java; order-service/src/main/resources/application.yaml; order-service/build.gradle | Alterar | Autorizações explícitas, ativação do novo fluxo e decoder WebP puro Java TwelveMonkeys 3.12.0 | Implementation | AT-01/04, CA-01/07 |
+| T: entrypoint/controller/AdministrativeHttpContractTest.java | Criar | MockMvc com advice real para erros novos, erros legados e POST legado nos dois modos | Tests | AT-01/03/04/06, CA-01/02/04/06/07/09 |
+| T: core/usecase/InsertOrderUseCaseTest.java; core/domain/OrderItemDomainTest.java | Alterar | Cobrir criação de snapshot de descrição e preservação na transição, mantendo casos existentes | Tests | AT-04, CA-07 |
+| T: core/AdministrativeAttendanceServiceTest.java; core/AdministrativeCatalogServiceTest.java; core/AdministrativeReportsServiceTest.java | Criar | TU-01–11 com relógio e dependências controlados | Tests | AT-01–06, CA-01–09 |
+
+A resolução inicial do decoder WebP pode exigir acesso ao repositório Maven configurado. Usar `--offline` apenas se o artefato fixado já estiver no cache; indisponibilidade da dependência é bloqueio de build a registrar. A configuração de segurança inclui GET público de `/menu-settings` e `/menu-media/*` antes do fallback de negação, mantendo controle de mídia publicada no caso de uso. Implementation executa `./gradlew assemble` em order-service, sem testes, saída `build/libs/`. Tests executa `./gradlew test`; saídas `build/reports/tests/` e `build/test-results/`. Review registra evidência complementar no artefato 05.
+
+Delta autorizado da revisão 4 para Implementation: criar apenas V11 e alterar `AdministrativeCatalogService.java`, `AdministrativeCatalogStore.java`, `MenuItemGatewayImpl.java` e `MenuItemRepository.java`. O controlador público já devolve a projeção aditiva de Implementation 5. Delta para Tests: alterar apenas `T: core/AdministrativeCatalogServiceTest.java` e criar `T: integration/PublishedCategorySnapshotIT.java` para verificar V11, disponibilização pública e isolamento via PostgreSQL/HTTP. Preservar as demais entregas, inclusive testes vigentes.
+
+## Cenários unitários previstos
+
+| Cenário | Unidade e condição | Resultado esperado | Critério |
+| --- | --- | --- | --- |
+| TU-01 | Consultar/mutar recurso com escopo incorreto | 404 e nenhuma mutação | CA-01 |
+| TU-02 | Lote inválido, novo lote após exclusão, ocupada | Limites, não reutilização e bloqueio de exclusão | CA-02 |
+| TU-03 | Telefone normalizado, nascimento incoerente, retorno | Mesma identidade, rejeição e nova comanda | CA-03 |
+| TU-04 | Seleção, comanda avulsa, primeiro vínculo e conflito | Só vínculo ocupa, repetição segura, conflito recusado | CA-04 |
+| TU-05 | Fechamento antes/depois de entrega e rebaixa | Bloqueio, valor congelado, baixa única | CA-05 |
+| TU-06 | Cancelar antes/depois de envio | Só aceita antes e preserva referência | CA-06 |
+| TU-07 | Mídia inválida, pai inválido e categoria com filhos | Não altera mídia anterior, recusa hierarquia/exclusão | CA-07 |
+| TU-08 | Rascunho alterado e publicação com pai oculto | Snapshot anterior preservado até publicar, filha oculta | CA-08 |
+| TU-09 | Limites de datas e mudança de data local | Recorta corretamente, rejeita intervalos inválidos | CA-09 |
+| TU-11 | Inserir item com descrição e transicionar seu estado | Descrição do pedido é copiada uma vez e preservada na transição, inclusive quando ausente | CA-07 |
+| TU-10 | Repetição de ingresso, cancelada e baixa externa | Não duplica, não contabiliza cancelada, DTO somente entradas | CA-09 |
+| TU-12 | HTTP com advice real: lote fracionário, detalhe ausente, vínculo conflitante, categoria explícita inválida e intervalo invertido; falhas legadas representativas | 400/404/409 com corpo previsto, erros legados intactos e fallback 500 somente para inesperados | CA-01/02/04/06/07/09 |
+| TU-13 | HTTP POST legado sem categoria com flag ativa e inativa; POST com categoria explícita inválida | 201 nos dois modos legados e 400/404 para referência explícita inválida | CA-01/07 |
+| TU-14 | Publicação e leitura de categorias: edição de descrição, símbolo, pai, troca de ícone e exclusão | GET público mantém a projeção anterior até publicar; publica apenas a hierarquia elegível; falha não expõe estado parcial | CA-08 |
+
+## Verificações complementares de aceite
+
+| Critério | Verificação | Executor | Ambiente | Evidência esperada |
+| --- | --- | --- | --- | --- |
+| CA-01/03 | Migrar dados com dois estabelecimentos, sessão e histórico, retornar após purga e testar isolamento | Review | Compose QA em PostgreSQL 16, cópias representativas V6 e V9 | Totais e vínculos preservados, sessão antiga inválida, nova comanda, inclusive migração com pedidos em trânsito e histórico pago, e rotas de extrato e detalhe disponíveis sem ambiguidade |
+| CA-02/04/05/06 | Disputar lote, primeira vinculação, envio/cancelamento e baixa por duas conexões; simular entrega real | Review | Compose PostgreSQL/Kafka e cozinha | Sem colisões, entrega real via outbox/Kafka/cozinha, um vencedor por estado incompatível, total/baixa únicos |
+| CA-07/08 | Upload inclusive WebP, remover item com pedido histórico, publicar rascunho e consultar rotas públicas | Review | API QA com arquivos de limites | Imagem validada, histórico intacto após editar descrição do catálogo, publicação isolada |
+| CA-09 | Comparar API a eventos, entregas e baixas persistidas, antes e depois da purga | Review | Compose, datas diferentes e zona explícita | Pico e totais conferidos, contrato sem saídas e saldo |
+| CA-01/02/04/06/07/09 | Repetir a matriz de HTTP da Review 1 e cadastrar item legado em ambos os modos e em estabelecimento novo, com POSTs paralelos | Review | QA Spring/PostgreSQL 16 | Nenhum 500 nos erros previstos, payload legado preservado e uma única categoria padrão local |
+| CA-05/06 | Reexecutar cenários de integração existentes com Kafka ativo e reproduzir concorrência de envio/cancelamento e entrega/fechamento | Review | Compose completo, `./gradlew integrationTest` e roteiro HTTP | Logs de outbox/consumo, estado de entrega confirmado e invariantes verificadas |
+| CA-08 | Comparar resposta pública antes e depois de publicar mídia/subcategorias e ocultar pai | Review | QA com duas instalações | Dados publicados apenas, metadados suficientes e nenhum vazamento entre estabelecimentos |
+| CA-01/07/08 | Executar PublishedCategorySnapshotIT e confirmar V10→V11 com publicação restritiva, seleção total, lista vazia e rascunho divergente; testar edição, ícone, remoção, republicação e bootstrap legado paralelo | Tests executa; Review confere e repete conforme necessário | PostgreSQL 16/HTTP, dois estabelecimentos | Compatibilidade, ausência de vazamento, item/foto elegíveis, mídia antiga preservada até publicar e criação única da categoria padrão |
+
+## Perguntas e decisões
+
+| Pergunta ao usuário | Resposta | Decisão ou pendência |
+| --- | --- | --- |
+| Você confirma a revisão 4, com snapshot dos metadados e ícones das categorias, preservação do cardápio público até nova publicação e migração aditiva V11? | “Confirmo, pode prosseguir” | Revisão 4 confirmada. Implementation autorizada. |
+
+## Confirmação do usuário
+
+Plan 2 permanece confirmado. Arch 3 foi confirmada antes da reabertura por CA-08. A revisão 4 foi confirmada explicitamente pelo usuário na resposta registrada acima. O extrato atual permanece preservado e o relatório de caixa retorna somente entradas confirmadas.

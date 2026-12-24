@@ -1,0 +1,25 @@
+<div class="demo-shell" [class.demo-collapsed]="collapsed()" [attr.data-appearance]="theme.active()">
+  <aside class="demo-sidebar">
+    <div class="flex items-center justify-between gap-1">
+      <strong class="demo-nav-label">Mesa no Ponto</strong>
+      <button type="button" (click)="collapsed.set(!collapsed())" [attr.aria-expanded]="!collapsed()" aria-controls="demo-nav" [attr.aria-label]="collapsed() ? 'Expandir menu' : 'Recolher menu'">☰</button>
+    </div>
+    <nav id="demo-nav" class="mt-4 grid gap-1" aria-label="Menu administrativo">
+      @for (section of sections; track section.path) {
+        <a [routerLink]="section.path" routerLinkActive="demo-active" ariaCurrentWhenActive="page" [attr.aria-label]="section.name"><span aria-hidden="true">{{ section.icon }}</span><span class="demo-nav-label">{{ section.name }}</span></a>
+      }
+    </nav>
+  </aside>
+  <main class="min-w-0 p-3 sm:p-5 lg:p-8">
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <span class="demo-muted">{{ establishment() }}</span>
+      <div class="flex items-center gap-2">
+        <demo-appearance #theme scope="painel" />
+        @if (establishment()) { <button type="button" [disabled]="loggingOut()" (click)="sair.emit()">Sair</button> }
+      </div>
+    </header>
+    @if (logoutError()) { <p role="alert">{{ logoutError() }}</p> }
+    <router-outlet />
+  </main>
+  <demo-notices />
+</div>

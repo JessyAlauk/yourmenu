@@ -121,7 +121,7 @@ public class SecurityConfiguration {
                         auth.requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**").permitAll();
                     }
-                    auth.requestMatchers(HttpMethod.GET, BASE, BASE + "/", BASE + "/csrf", BASE + "/menu-items",
+                    auth.requestMatchers(HttpMethod.GET, BASE, BASE + "/", BASE + "/csrf", BASE + "/menu-items", BASE + "/menu-settings", BASE + "/menu-media/*",
                                     BASE + "/occupancies/*/availability").permitAll()
                             .requestMatchers(HttpMethod.POST, BASE + "/login", BASE + "/occupancies/*/customers").permitAll()
                             .requestMatchers(BASE + "/session", BASE + "/logout").authenticated()

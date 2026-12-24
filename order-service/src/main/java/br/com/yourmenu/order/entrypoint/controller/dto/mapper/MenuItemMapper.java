@@ -8,6 +8,6 @@ import org.springframework.stereotype.Component;
 public class MenuItemMapper {
     public GetMenuItemResponseDTO toResponse(MenuItemDomain item) {
         return new GetMenuItemResponseDTO(item.menuItemId(), item.name(), item.alcoholic(),
-                item.unitPrice() == null ? null : item.unitPrice().toPlainString(), item.available());
+                item.unitPrice() == null ? null : item.unitPrice().toPlainString(), item.available(), item.description(), item.categoryId(), item.photoId());
     }
 }

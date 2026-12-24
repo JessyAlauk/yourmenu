@@ -10,6 +10,13 @@ describe('Rotas por estabelecimento', () => {
     TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
     const harness = await RouterTestingHarness.create('/');
     expect(harness.routeNativeElement?.textContent).toContain('Mesa no Ponto');
+    expect(harness.routeNativeElement?.querySelector('a[href^="/demo/painel"]')).toBeNull();
+  });
+
+  it.each(['/demo/painel', '/demo/painel/mesas'])('retira o painel público em %s', async path => {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    await RouterTestingHarness.create(path);
+    expect(TestBed.inject(Router).url).toBe('/_indisponivel');
   });
 
   it('recusa uma sessão administrativa de outro estabelecimento', async () => {
@@ -22,7 +29,26 @@ describe('Rotas por estabelecimento', () => {
     };
     TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: YourMenuApi, useValue: api }] });
     await RouterTestingHarness.create('/test-a/admin');
-    expect(TestBed.inject(Router).url).toBe('/test-a/equipe');
+    expect(TestBed.inject(Router).url).toBe('/test-a/equipe?painel=inicio');
+  });
+
+  it('abre o layout administrativo com sessão válida e troca somente o conteúdo da seção', async () => {
+    const api = {
+      slug: 'test-a',
+      ingressKey: 'ingress-test-a',
+      resolve: vi.fn().mockResolvedValue({ slug: 'test-a', name: 'Restaurante de teste' }),
+      session: vi.fn().mockResolvedValue({ slug: 'test-a', role: 'ADMIN' }),
+      administrativeTables: vi.fn().mockResolvedValue([{ number: 7, available: true }]),
+      route: (...paths: string[]) => ['/test-a', ...paths],
+    };
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), { provide: YourMenuApi, useValue: api }] });
+    const harness = await RouterTestingHarness.create('/test-a/admin');
+    expect(TestBed.inject(Router).url).toBe('/test-a/admin/inicio');
+    expect(harness.routeNativeElement?.querySelector('[aria-label="Menu administrativo"]')).not.toBeNull();
+    await harness.navigateByUrl('/test-a/admin/mesas');
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toBe('Mesas');
+    expect(harness.routeNativeElement?.textContent).not.toContain('Relatórios');
+    expect(api.administrativeTables).toHaveBeenCalled();
   });
 
   it('abre diretamente o ingresso de mesa dentro do slug resolvido', async () => {
@@ -44,4 +70,18 @@ describe('Rotas por estabelecimento', () => {
     await RouterTestingHarness.create('/desconhecido/admin');
     expect(TestBed.inject(Router).url).toBe('/_indisponivel');
   });
+});
+
+it('preserva a composição dos segmentos operacionais e o contexto de cada rota', () => {
+  const establishment = routes.find(route => route.path === ':slug')!;
+  expect(establishment.canActivate).toHaveLength(1);
+  for (const [path, data] of [
+    ['cardapio', { role: 'CUSTOMER', page: 'menu' }],
+    ['comanda', { role: 'CUSTOMER', page: 'tab' }],
+    ['admin', { role: 'ADMIN' }],
+  ] as const) {
+    const route = establishment.children?.find(child => child.path === path);
+    expect(route?.data).toEqual(data);
+    expect(path === 'admin' ? route?.canActivateChild : route?.canActivate).toHaveLength(1);
+  }
 });

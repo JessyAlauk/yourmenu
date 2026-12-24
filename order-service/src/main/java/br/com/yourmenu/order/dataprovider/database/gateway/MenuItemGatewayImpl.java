@@ -19,6 +19,9 @@ public class MenuItemGatewayImpl implements MenuItemGateway {
     private final MenuItemRepository items;
     private final MenuItemEntityMapper mapper;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AdministrativeCatalogStore catalog;
+
     public MenuItemGatewayImpl(MenuItemRepository items, MenuItemEntityMapper mapper) {
         this.items = items;
         this.mapper = mapper;
@@ -42,6 +45,18 @@ public class MenuItemGatewayImpl implements MenuItemGateway {
     public MenuItemDomain create(UUID scope, MenuItemDomain product) {
         var entity = new MenuItemEntity(UUID.randomUUID(), scope, product.name(), product.alcoholic(),
                 product.unitPrice(), product.available());
+        if (catalog != null) catalog.lock(scope);
+        var categoryId = product.categoryId();
+        if (categoryId == null) {
+            boolean hadPublication = catalog.hasPublication(scope);
+            categoryId = catalog.defaultCategory(scope);
+            if (!hadPublication && catalog.hasPublication(scope)) {
+                catalog.replacePublishedCategories(scope);
+            }
+        } else {
+            validateCategory(scope, categoryId);
+        }
+        entity.updateCatalog(product.description(), categoryId);
         return mapper.toMenuItemDomain(items.save(entity));
     }
 
@@ -49,10 +64,26 @@ public class MenuItemGatewayImpl implements MenuItemGateway {
     @Transactional
     public MenuItemDomain patch(UUID scope, UUID id, String name, Boolean alcoholic, BigDecimal unitPrice,
                                 Boolean available) {
+        return patchCatalog(scope, id, name, alcoholic, unitPrice, available, null, null);
+    }
+
+    @Transactional
+    public MenuItemDomain patchCatalog(UUID scope, UUID id, String name, Boolean alcoholic, BigDecimal unitPrice,
+                                       Boolean available, String description, UUID categoryId) {
+        if (catalog != null) catalog.lock(scope);
+        validateCategory(scope, categoryId);
         var entity = items.findByEstablishmentIdAndMenuItemId(scope, id).orElseThrow(() ->
                 new OrderException(OrderException.Code.MENU_ITEM_NOT_FOUND, "The menu item was not found"));
         entity.update(name == null ? entity.name() : name, alcoholic == null ? entity.alcoholic() : alcoholic,
                 unitPrice == null ? entity.unitPrice() : unitPrice, available == null ? entity.available() : available);
+        entity.updateCatalog(description, categoryId);
         return mapper.toMenuItemDomain(entity);
+    }
+
+    private void validateCategory(UUID scope, UUID category) {
+        if (category != null && catalog != null && catalog.category(scope, category) == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.NOT_FOUND, "Categoria não encontrada");
+        }
     }
 }

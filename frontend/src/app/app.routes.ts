@@ -1,7 +1,8 @@
 import { Routes } from '@angular/router';
-import { Admin } from './admin';
-import { Customer, JoinCustomer } from './customer';
-import { Home, PublicMenu, Unavailable } from './home';
+import { operationalAdminRoute } from './apps/admin/admin.routes';
+import { menuRoutes } from './apps/menu/menu.routes';
+import { tabRoutes } from './apps/tab/tab.routes';
+import { Home, Unavailable } from './home';
 import { Kitchen } from './kitchen';
 import { Login } from './login';
 import { enterEstablishment, guard } from './yourmenu-api';
@@ -9,14 +10,16 @@ import { enterEstablishment, guard } from './yourmenu-api';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Home },
   { path: '_indisponivel', component: Unavailable },
+  { path: 'demo/painel', children: [
+    { path: '', pathMatch: 'full', redirectTo: '/_indisponivel' },
+    { path: '**', redirectTo: '/_indisponivel' },
+  ] },
   { path: ':slug', canActivate: [enterEstablishment], children: [
-    { path: '', pathMatch: 'full', component: PublicMenu },
-    { path: 'mesa/:codigo', component: JoinCustomer },
-    { path: 'cardapio', component: Customer, canActivate: [guard], data: { role: 'CUSTOMER', page: 'menu' } },
-    { path: 'comanda', component: Customer, canActivate: [guard], data: { role: 'CUSTOMER', page: 'tab' } },
+    ...menuRoutes,
+    ...tabRoutes,
     { path: 'equipe', component: Login },
     { path: 'cozinha', component: Kitchen, canActivate: [guard], data: { role: 'KITCHEN' } },
-    { path: 'admin', component: Admin, canActivate: [guard], data: { role: 'ADMIN' } },
+    operationalAdminRoute,
     { path: '**', component: Unavailable },
   ] },
   { path: '**', component: Unavailable },

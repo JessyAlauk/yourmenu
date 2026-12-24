@@ -1,0 +1,83 @@
+<h1 class="text-2xl font-bold sm:text-4xl">Catálogo</h1>
+<p class="demo-muted mb-3">Gerencie categorias e itens em áreas separadas.</p>
+<div class="mb-2 flex flex-wrap gap-2"><button (click)="escolher('categorias')" [attr.aria-pressed]="area() === 'categorias'">Categorias</button><button (click)="escolher('itens')" [attr.aria-pressed]="area() === 'itens'">Itens</button></div>
+<div class="mb-3 flex flex-wrap gap-2">
+  <button (click)="area() === 'categorias' ? editarCategoria() : editarItem()" [attr.aria-pressed]="cadastro() && !id()">Cadastrar</button>
+  <button (click)="consultar()" [attr.aria-pressed]="!cadastro()">Consultar</button>
+</div>
+@if (area() === 'categorias') {
+  @if (cadastro()) {
+    <form class="demo-card grid gap-3" [formGroup]="categoria" (ngSubmit)="salvarCategoria()">
+      <label>Nome da categoria<input formControlName="nome" maxlength="50" required></label>
+      <label>Descrição da categoria (opcional)<textarea formControlName="descricao" rows="3" maxlength="400"></textarea></label>
+      <label>Categoria principal (opcional)<select formControlName="parentId"><option [ngValue]="null">Nenhuma</option>
+        @for (pai of state.categorias(); track pai.id) { @if (!pai.parentId && pai.id !== id()) { <option [ngValue]="pai.id">{{ pai.nome }}</option> } }
+      </select></label>
+      <fieldset class="grid gap-2"><legend>Ícone da categoria</legend>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" [attr.aria-pressed]="!icone()" (click)="escolherSimbolo()">Nenhum</button>
+          @for (simbolo of simbolos; track simbolo[0]) {
+            <button type="button" [attr.aria-label]="simbolo[1]" [attr.aria-pressed]="icone()?.tipo === 'simbolo' && icone()?.valor === simbolo[0]" (click)="escolherSimbolo(simbolo[0])">{{ simbolo[0] }}</button>
+          }
+        </div>
+        <label>Enviar imagem como ícone<input type="file" accept="image/png,image/jpeg,image/webp" (change)="imagem($event, true)"></label>
+        <p class="demo-muted">PNG, JPEG ou WebP. Até 2 MB e 1.024 × 1.024 px.</p>
+      </fieldset>
+      @if (icone(); as atual) {
+        @if (atual.tipo === 'imagem') { <img class="size-10 object-contain" [src]="atual.valor" alt="Prévia do ícone"> }
+        @else { <span class="text-xl" aria-label="Prévia do ícone">{{ atual.valor }}</span> }
+      }
+      @if (carregando()) { <p role="status">Validando imagem…</p> }
+      <div><button class="demo-primary" type="submit" [disabled]="carregando()">{{ id() ? 'Salvar alteração' : 'Cadastrar categoria' }}</button></div>
+    </form>
+  } @else {
+    <div class="demo-grid">
+      @for (grupo of state.categorias(); track grupo.id) {
+        <article class="demo-card">
+          <h3 class="flex items-center gap-2">
+            @if (grupo.icone; as icone) { @if (icone.tipo === 'imagem') { <img class="size-8 object-contain" [src]="icone.valor" alt=""> } @else { <span aria-hidden="true">{{ icone.valor }}</span> } }
+            {{ caminho(grupo) }}
+          </h3>
+          @if (grupo.descricao) { <p class="demo-muted whitespace-pre-wrap">{{ grupo.descricao }}</p> }
+          <div class="mt-2 flex flex-wrap gap-2"><button (click)="editarCategoria(grupo)">Alterar</button><button class="demo-danger" (click)="exclusao.set(grupo)">Excluir</button></div>
+        </article>
+      } @empty { <p>Nenhuma categoria cadastrada.</p> }
+    </div>
+  }
+} @else {
+  @if (cadastro()) {
+    @if (state.categorias().length) {
+      <form class="demo-card grid gap-3" [formGroup]="item" (ngSubmit)="salvarItem()">
+        <label>Nome do item<input formControlName="nome" maxlength="100" required></label>
+        <label>Preço em reais<input formControlName="preco" type="number" min=".01" step=".01" required></label>
+        <label>Categoria<select formControlName="categoriaId" required><option [ngValue]="null">Selecione</option>
+          @for (grupo of state.categorias(); track grupo.id) { <option [ngValue]="grupo.id">{{ caminho(grupo) }}</option> }
+        </select></label>
+        <label>Descrição<textarea formControlName="descricao" rows="3" maxlength="400"></textarea></label>
+        <label>Foto do produto<input type="file" accept="image/png,image/jpeg,image/webp" (change)="imagem($event, false)"></label>
+        @if (foto(); as imagemSrc) { <img class="size-16 rounded object-cover" [src]="imagemSrc" alt="Prévia do produto"> }
+        @if (carregando()) { <p role="status">Validando imagem…</p> }
+        <div><button class="demo-primary" type="submit" [disabled]="carregando()">{{ id() ? 'Salvar alteração' : 'Cadastrar item' }}</button></div>
+      </form>
+    } @else { <p>Cadastre uma categoria antes de incluir itens.</p><button (click)="escolher('categorias'); editarCategoria()">Cadastrar categoria</button> }
+  } @else {
+    @for (grupo of state.categorias(); track grupo.id) {
+      <section class="demo-card mb-3"><h3>{{ caminho(grupo) }}</h3>
+        @for (produto of state.itens(); track produto.id) {
+          @if (produto.categoriaId === grupo.id) {
+            <article class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              @if (produto.foto) { <img class="size-12 rounded object-cover" [src]="produto.foto" alt=""> }
+              <div class="grow"><strong>{{ produto.nome }} · {{ dinheiro(produto.precoCentavos) }}</strong><p class="demo-muted">{{ produto.descricao }}</p></div>
+              <div class="flex flex-wrap gap-2"><button (click)="editarItem(produto)">Alterar</button><button class="demo-danger" (click)="exclusao.set(produto)">Excluir</button></div>
+            </article>
+          }
+        }
+      </section>
+    } @empty { <p>Nenhum item cadastrado.</p> }
+  }
+}
+@if (exclusao(); as registro) {
+  <demo-dialog [titulo]="'Excluir ' + registro.nome + '?'" (fechado)="exclusao.set(null)">
+    <button class="demo-danger" (click)="excluir(registro.id)">Confirmar exclusão</button>
+  </demo-dialog>
+}

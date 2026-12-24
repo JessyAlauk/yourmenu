@@ -24,7 +24,8 @@ import java.util.UUID;
 public class MenuItemController {
     private final FindAllMenuItemsUseCase catalogue;
     private final MenuItemMapper mapper;
-
+    @org.springframework.beans.factory.annotation.Autowired
+    private br.com.yourmenu.order.dataprovider.database.gateway.MenuItemGatewayImpl catalogueWrites;
     public MenuItemController(FindAllMenuItemsUseCase catalogue, MenuItemMapper mapper) {
         this.catalogue = catalogue;
         this.mapper = mapper;
@@ -54,20 +55,26 @@ public class MenuItemController {
     @PatchMapping("/admin/menu-items/{id}")
     public GetMenuItemResponseDTO update(@RequestAttribute Establishment establishment,
                                           @PathVariable UUID id, @Valid @RequestBody ProductPatch input) {
-        return mapper.toResponse(catalogue.patch(establishment.establishmentId(), id,
+        return mapper.toResponse(catalogueWrites.patchCatalog(establishment.establishmentId(), id,
                 input.name() == null ? null : input.name().strip(), input.alcoholic(),
-                input.unitPrice() == null ? null : new BigDecimal(input.unitPrice()), input.available()));
+                input.unitPrice() == null ? null : new BigDecimal(input.unitPrice()), input.available(), input.description(), input.categoryId()));
+    }
+
+    @DeleteMapping("/admin/menu-items/{id}")
+    public ResponseEntity<Void> deactivate(@RequestAttribute Establishment establishment, @PathVariable UUID id) {
+        catalogue.patch(establishment.establishmentId(), id, null, null, null, false);
+        return ResponseEntity.noContent().build();
     }
 
     public record ProductPatch(@Size(max = 120) @Pattern(regexp = ".*\\S.*") String name, Boolean alcoholic,
                                @Pattern(regexp = "[0-9]{1,17}(?:\\.[0-9]{1,2})?") String unitPrice,
-                               Boolean available) {}
+                               Boolean available, @Size(max = 400) String description, UUID categoryId) {}
 
     public record Product(@NotBlank @Size(max = 120) String name, @NotNull Boolean alcoholic,
                           @NotBlank @Pattern(regexp = "[0-9]{1,17}(?:\\.[0-9]{1,2})?") String unitPrice,
-                          @NotNull Boolean available) {
+                          @NotNull Boolean available, @Size(max = 400) String description, UUID categoryId) {
         MenuItemDomain domain() {
-            return new MenuItemDomain(null, name.strip(), alcoholic, new BigDecimal(unitPrice), available);
+            return new MenuItemDomain(null, name.strip(), alcoholic, new BigDecimal(unitPrice), available, description, categoryId, null);
         }
     }
 }

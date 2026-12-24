@@ -13,13 +13,50 @@ export interface Order { orderId: string; status: string; tableNumber: number; t
 export interface Tab { tabId: string; tabNumber: number; tableNumber: number; orders: Order[] }
 export interface FinancialTab { tabNumber: number; tableNumber: number; closedTotal: string | null; closedAt: string | null }
 export interface Occupancy { occupancyId: string; tableNumber: number; closedAt: string | null; joinUrl?: string; tabs?: FinancialTab[] }
+export interface AdministrativeTable { number: number; available: boolean; occupancyId?: string | null }
+export type AdministrativeTabStatus = 'OPEN' | 'AWAITING_PAYMENT' | 'PAID' | 'CANCELLED';
+export interface AdministrativeTab {
+  tabNumber: number;
+  tableNumber: number | null;
+  occupancyId: string | null;
+  closedTotal: number | null;
+  status: AdministrativeTabStatus;
+}
+export interface AdministrativeTabDetail {
+  tab: AdministrativeTab;
+  items: { name: string; quantity: number; unitPrice: number | null }[];
+}
+interface AttendanceHour { hour: number; total: number }
+export interface AdministrativeReport {
+  timeZone: string;
+  trafficByHour: AttendanceHour[];
+  peak: AttendanceHour | null;
+  products: { menuItemId: string; name: string; units: number }[];
+  cashEntries: { total: number; entries: { date: string; total: number }[] };
+}
+export interface MenuCategory {
+  categoryId: string;
+  name: string;
+  description: string | null;
+  parentId: string | null;
+  symbol: string | null;
+  iconId: string | null;
+}
+export interface MenuSettings {
+  description: string | null;
+  primaryColor: string | null;
+  backgroundColor: string | null;
+  logoId: string | null;
+  coverId: string | null;
+  visibleCategories: string[] | null;
+}
 export interface Statement {
   tab: FinancialTab;
   items: { name: string; quantity: number; unitPrice: string | null }[];
   payment: { amount: string; paidAt: string; administrator: string } | null;
 }
 
-export const money = (amount: string | null) => amount === null ? 'Indisponível' :
+export const money = (amount: string | number | null) => amount === null ? 'Indisponível' :
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(amount));
 
 export const itemStatus: Record<Status, string> = {
@@ -102,6 +139,30 @@ export class YourMenuApi {
   open(tableNumber: number) { return this.mutate<Occupancy>('POST', '/occupancies', { tableNumber }); }
   occupancy(id: string) { return this.get<Occupancy>(`/occupancies/${id}`); }
   close(id: string) { return this.mutate<Occupancy>('PUT', `/occupancies/${id}/closure`); }
+  administrativeTables() { return this.get<AdministrativeTable[]>('/admin/tables'); }
+  createTables(quantity: number) { return this.mutate<AdministrativeTable[]>('POST', '/admin/tables', { quantity }); }
+  administrativeTabs(page: number, limit: number, number: string, status: string) {
+    let params = new HttpParams().set('page', page).set('limit', limit);
+    if (number) params = params.set('number', number);
+    if (status) params = params.set('status', status);
+    return this.get<AdministrativeTab[]>(`/admin/tabs?${params}`);
+  }
+  administrativeTab(number: number) { return this.get<AdministrativeTabDetail>(`/admin/tabs/${number}/detail`); }
+  administrativeReport(from: string, to: string) {
+    const params = new HttpParams().set('from', from).set('to', to);
+    return this.get<AdministrativeReport>(`/admin/reports?${params}`);
+  }
+  categories() { return this.get<MenuCategory[]>('/admin/categories'); }
+  menuDraft() { return this.get<MenuSettings>('/admin/menu-settings/draft'); }
+  saveMenuDraft(settings: MenuSettings) { return this.mutate<MenuSettings>('PUT', '/admin/menu-settings/draft', settings); }
+  publishMenu() { return this.mutate<MenuSettings>('PUT', '/admin/menu-settings/published'); }
+  publishedMenu() { return this.get<MenuSettings>('/menu-settings'); }
+  uploadMenuBranding(kind: 'logo' | 'cover', file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return this.mutate<{ mediaId: string }>('PUT', `/admin/menu-settings/draft/${kind}`, body);
+  }
+  menuMedia(id: string) { return `${this.base()}/menu-media/${encodeURIComponent(id)}`; }
   statement(number: string) { return this.get<Statement>(`/admin/tabs/${number}`); }
   settle(number: number) { return this.mutate<Statement>('PUT', `/admin/tabs/${number}/payment`); }
 }
@@ -123,11 +184,14 @@ export const guard: CanActivateFn = async (route: ActivatedRouteSnapshot) => {
   const router = inject(Router);
   const role = route.data['role'] as Role;
   const ingress = localStorage.getItem(api.ingressKey);
+  const staffLogin = router.createUrlTree(api.route('equipe'), {
+    queryParams: role === 'ADMIN' && route.routeConfig?.path ? { painel: route.routeConfig.path } : {},
+  });
   try {
     const session = await api.session(role === 'CUSTOMER' ? 'CUSTOMER' : 'STAFF');
     if (session.role === role && session.slug === api.slug) return true;
   } catch {
-    return router.createUrlTree(role === 'CUSTOMER' && ingress ? api.route('mesa', ingress) : api.route('equipe'));
+    return role === 'CUSTOMER' && ingress ? router.createUrlTree(api.route('mesa', ingress)) : staffLogin;
   }
-  return router.createUrlTree(api.route('equipe'));
+  return staffLogin;
 };

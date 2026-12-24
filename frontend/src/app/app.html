@@ -1,17 +1,17 @@
-<header>
-  <div class="shell header-inner">
-    <a class="brand" routerLink="/">Mesa no Ponto</a>
-    @if (activePage() !== '/' && activePage() !== '/_indisponivel' && api.establishment) {
+@if (page() !== 'admin') {
+<header class="border-0 border-b border-solid border-line bg-surface">
+  <div class="shell flex min-h-[68px] items-center justify-between">
+    <a class="text-[1.35rem] font-extrabold tracking-[-.05em] text-accent" routerLink="/">Mesa no Ponto</a>
+    @if (activePage() && activePage() !== '/' && activePage() !== '/_indisponivel' && api.establishment) {
       <a [routerLink]="api.route()">{{ api.establishment.name }}</a>
-      @if (['cardapio', 'comanda', 'cozinha', 'admin'].includes(page())) {
+      @if (['cardapio', 'comanda', 'cozinha'].includes(page())) {
         <button class="secondary" (click)="logout()">Sair</button>
-      } @else if (page() !== 'equipe') {
-        <a [routerLink]="api.route('equipe')">Equipe</a>
       }
     }
   </div>
 </header>
-<main class="shell">
+}
+<div [attr.role]="page() === 'admin' ? null : 'main'" [class]="page() === 'admin' ? 'admin-layout' : 'shell pt-10 pb-16'">
   @if (error) { <p role="alert">{{ error }}</p> }
   <router-outlet />
-</main>
+</div>

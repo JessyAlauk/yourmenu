@@ -43,7 +43,7 @@ class InsertOrderUseCaseTest {
     @Test
     void keepsDistinctLinesAndCatalogSnapshotForTheSameProduct() {
         openSession();
-        when(menu.findAvailable(scope, List.of(itemId))).thenReturn(List.of(new MenuItemDomain(itemId, "Lager Beer", true, new BigDecimal("12.00"), true)));
+        when(menu.findAvailable(scope, List.of(itemId))).thenReturn(List.of(new MenuItemDomain(itemId, "Lager Beer", true, new BigDecimal("12.00"), true, "Cerveja clara")));
         when(orders.insert(eq(scope), eq(tabId), anyList(), eq(now))).thenAnswer(call -> new OrderDomain(
                 UUID.randomUUID(), tabId, 12, OrderDomain.Status.DRAFT, now, null, null, null, call.getArgument(2), new BigDecimal("36.00")));
         var result = useCase.execute(tabId, List.of(new InsertOrderUseCase.Item(itemId, 2),
@@ -51,6 +51,7 @@ class InsertOrderUseCaseTest {
         assertEquals(List.of(2, 1), result.items().stream().map(OrderItemDomain::quantity).toList());
         assertTrue(result.items().stream().allMatch(line -> line.menuItemId().equals(itemId) && line.alcoholic()
                 && line.name().equals("Lager Beer") && line.unitPrice().equals(new BigDecimal("12.00"))));
+        assertTrue(result.items().stream().allMatch(line -> "Cerveja clara".equals(line.description())));
         assertNotEquals(result.items().get(0).orderItemId(), result.items().get(1).orderItemId());
     }
 

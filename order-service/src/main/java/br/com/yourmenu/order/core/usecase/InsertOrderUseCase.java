@@ -62,7 +62,7 @@ public class InsertOrderUseCase {
                 throw new OrderException(MENU_ITEM_NOT_FOUND, "A requested menu item was not found");
             }
             lines.add(new OrderItemDomain(UUID.randomUUID(), item.menuItemId(), product.name(), product.alcoholic(),
-                    item.quantity(), OrderItemDomain.Status.PENDING, null, null, null, product.unitPrice()));
+                    item.quantity(), OrderItemDomain.Status.PENDING, null, null, null, product.unitPrice(), product.description()));
         }
         return orders.insert(scope, tabId, List.copyOf(lines), clock.instant());
     }

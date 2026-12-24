@@ -71,7 +71,7 @@ done
 (
   cd frontend
   npm ci
-  exec npm start -- --host 127.0.0.1
+  NG_CLI_ANALYTICS=false exec npm start -- --host 127.0.0.1
 ) &
 pids+=("$!")
 printf 'Demonstração local: http://localhost:4200\n'

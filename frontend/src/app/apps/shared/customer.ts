@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { describeFailure, itemStatus, money, Product, Tab, YourMenuApi } from './yourmenu-api';
+import { describeFailure, itemStatus, money, Product, Tab, YourMenuApi } from '../../yourmenu-api';
 
 @Component({
   imports: [ReactiveFormsModule],

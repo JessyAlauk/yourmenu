@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
-import { JoinCustomer } from './customer';
+import { JoinCustomer } from './apps/shared/customer';
 import { YourMenuApi } from './yourmenu-api';
 
 describe('Cadastro temporário', () => {

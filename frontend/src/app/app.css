@@ -1,4 +1,0 @@
-header { background: var(--surface); border-bottom: 1px solid var(--line); }
-.header-inner { min-height: 68px; display: flex; justify-content: space-between; align-items: center; }
-.brand { font-size: 1.35rem; font-weight: 800; letter-spacing: -.05em; color: var(--accent); }
-main { padding-block: 2.5rem 4rem; }

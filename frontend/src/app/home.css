@@ -1,0 +1,41 @@
+:host {
+  display: block;
+  font-family: system-ui, sans-serif;
+  color: #321419;
+  background: #fff9ef;
+  --vinho: #680c29;
+  --laranja: #a7350b;
+  --borda: #ecd4c6;
+}
+* { box-sizing: border-box; }
+a { color: inherit; }
+.wrap { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+section { padding-block: clamp(42px, 7vw, 86px); }
+.intro, .demo, .management-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(26px, 5vw, 64px); align-items: center; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: Georgia, serif; letter-spacing: -.045em; line-height: 1.02; }
+h1 { font-size: clamp(2.7rem, 6.4vw, 5.6rem); color: var(--vinho); }
+h2 { font-size: clamp(2rem, 4.1vw, 3.65rem); }
+h3 { font-size: 1.24rem; }
+p { line-height: 1.6; }
+h1 + p, h2 + p, h3 + p { margin-top: 16px; }
+.eyebrow { display: block; color: var(--laranja); font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 16px; }
+.logo { display: block; width: min(100%, 430px); height: auto; margin-inline: auto; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 26px; }
+.button { display: inline-block; background: var(--vinho); color: white; padding: 13px 19px; text-decoration: none; border-radius: 10px; font-weight: 750; }
+.button:hover { background: #871039; }
+:focus-visible { outline: 3px solid #176746; outline-offset: 4px; }
+.band { background: #faecde; }
+.management-grid { align-items: stretch; gap: 16px; margin-top: 24px; }
+.card { background: #fffdf8; padding: clamp(18px, 3vw, 30px); border: 1px solid var(--borda); border-radius: 18px; }
+.card h3 { color: var(--vinho); }
+ol { list-style: decimal; margin-bottom: 0; padding-left: 1.4em; line-height: 1.6; }
+li { display: list-item; padding: 0; border: 0; }
+li + li { margin-top: 8px; }
+.contact { background: var(--vinho); color: #fff9ef; }
+.contact .eyebrow { color: #ffc8aa; }
+address { margin-top: 18px; font-style: normal; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .intro, .demo, .management-grid { grid-template-columns: 1fr; }
+  .intro img { grid-row: 1; width: min(70%, 245px); }
+}

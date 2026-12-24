@@ -14,6 +14,21 @@ public class MenuItemEntity {
     private UUID establishmentId;
     private boolean available;
     private String name;
+    private String description;
+    private UUID categoryId;
+    private UUID photoId;
+
+    public UUID categoryId() { return categoryId; }
+    public UUID photoId() { return photoId; }
+
+    public void updateCatalog(String description, UUID categoryId) {
+        if (description != null) this.description = description;
+        if (categoryId != null) this.categoryId = categoryId;
+    }
+
+    public String description() {
+        return description;
+    }
     private boolean alcoholic;
     private BigDecimal unitPrice;
 

@@ -1,0 +1,49 @@
+demo-shell { display:block; }
+.demo-shell { color-scheme:light dark; --demo-ink:light-dark(#2c3034,#f4f2ed); --demo-surface:light-dark(#fdfcf8,#2a2e33); --demo-canvas:light-dark(#f4f2ed,#202429); --demo-brand:light-dark(#4b6175,#b8cbdc); --demo-on-brand:light-dark(#fdfcf8,#273746); --demo-soft:light-dark(#e7edf2,#37434f); --demo-border:light-dark(#dcdedb,#49535e); --demo-muted:light-dark(#50575d,#cbd3db); --demo-error:light-dark(#ab1e38,#ff9ea9); --demo-success:light-dark(#4d5e3b,#c5d2ae); display:grid; grid-template-columns:185px minmax(0,1fr); background:var(--demo-canvas); color:var(--demo-ink); }
+.demo-shell[data-appearance='light'],  .demo-menu[data-appearance='light'] { color-scheme:light; }
+.demo-shell[data-appearance='dark'],  .demo-menu[data-appearance='dark'] { color-scheme:dark; }
+.demo-menu[data-appearance='system'] { color-scheme:light dark; }
+.demo-collapsed { grid-template-columns:58px minmax(0,1fr); }
+.demo-sidebar { min-width:0; padding:10px 7px; background:light-dark(#e7e9e7,#343d46); color:var(--demo-ink); }
+.demo-sidebar a { display:flex; gap:8px; align-items:center; min-height:39px; padding:8px; border-radius:8px; color:inherit; }
+.demo-sidebar a:hover,.demo-active { background:var(--demo-soft); }
+.demo-collapsed .demo-nav-label { display:none; }
+.demo-shell h2 { font-size:1.15rem; font-weight:700; }
+.demo-shell h3 { font-weight:700; color:var(--demo-ink); }
+.demo-shell button,.demo-shell input,.demo-shell select,.demo-shell textarea { border:1px solid var(--demo-border); border-radius:8px; padding:6px 10px; color:var(--demo-ink); background:var(--demo-surface); }
+.demo-shell :is(button:hover,[aria-pressed=true]) { background:var(--demo-soft); }
+.demo-shell .demo-primary { background:var(--demo-brand); color:var(--demo-on-brand); }
+.demo-shell .demo-danger,.demo-shell [role='alert'] { color:var(--demo-error); }
+.demo-shell :is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--demo-brand); outline-offset:2px; }
+.demo-shell label { display:grid; gap:4px; min-width:0; font-size:.9rem; }
+.demo-shell :is(input,select,textarea) { max-width:100%; min-width:0; }
+.demo-card,.demo-theme-menu { border:1px solid var(--demo-border); background:var(--demo-surface);color:var(--demo-ink); }
+.demo-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:10px; }
+.demo-card { border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere; }
+.demo-theme-menu { width:min(12rem,calc(100vw - 24px));overflow-wrap:normal; }
+.demo-menu:has([open]) { overflow:visible; }
+.demo-muted { color:var(--demo-muted); }
+demo-shell .demo-accent { color:var(--demo-brand); }
+.demo-badge { display:inline-block; border-radius:9px;padding:3px 8px; background:var(--demo-soft); color:var(--demo-brand); }
+demo-shell .demo-free { color:var(--demo-success); }
+.demo-track { display:block; border-radius:5px; background:var(--demo-soft); }
+.demo-track i { display:block; height:8px; background:var(--demo-brand); }
+.demo-shell dialog { width:min(36rem, calc(100% - 28px)); margin:auto; padding:16px; border:1px solid var(--demo-border); background:var(--demo-surface); color:var(--demo-ink); }
+.demo-shell dialog::backdrop { background:#161e29ab; }
+.demo-notice { position:fixed; inset:12px 12px auto auto; margin:0; width:min(350px,calc(100% - 24px)); background:var(--demo-surface); color:var(--demo-ink);overflow:hidden; }
+.demo-notice-bar { position:absolute; inset:auto 0 0; height:3px; background:var(--demo-brand); transform-origin:left; }
+.demo-notice-bar.demo-error { background:var(--demo-error); }
+@media (max-width:640px) {
+  .demo-shell { position:relative; grid-template-columns:58px minmax(0,1fr); }
+  .demo-shell:not(.demo-collapsed) .demo-sidebar { position:absolute; z-index:5; inset:0 auto 0 0; width:175px; }
+  .demo-shell main { grid-column:2; }
+}
+@media (pointer:coarse) {
+  .demo-shell :is(button,summary), .demo-sidebar a { min-height:44px; min-width:44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .demo-shell button { transition:background-color 140ms, transform 140ms; }
+  .demo-shell button:active { transform:scale(.97); }
+  .demo-shell dialog[open] { animation:demo-enter 180ms ease-out; }
+  @keyframes demo-enter { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+}

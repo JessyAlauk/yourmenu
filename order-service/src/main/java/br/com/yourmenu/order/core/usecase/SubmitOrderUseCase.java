@@ -34,6 +34,7 @@ public class SubmitOrderUseCase {
                 .orElseThrow(() -> new OrderException(ORDER_NOT_FOUND, "The order was not found"));
         OccupancyService.requireOpen(store.lockForTab(scope, tabId)
                 .orElseThrow(() -> new OrderException(ORDER_NOT_FOUND, "The order was not found")));
+        store.requireActiveTabLock(tabId);
         var session = store.session(scope, principal.sessionId(), OffsetDateTime.now(clock))
                 .orElseThrow(() -> new OrderException(ORDER_NOT_FOUND, "The order was not found"));
         var order = orders.findById(scope, orderId)

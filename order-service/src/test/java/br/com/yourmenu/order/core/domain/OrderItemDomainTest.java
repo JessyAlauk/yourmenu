@@ -29,6 +29,14 @@ class OrderItemDomainTest {
     }
 
     @Test
+    void transitionsPreserveOptionalSnapshotDescription() {
+        var described = new OrderItemDomain(item.orderItemId(), item.menuItemId(), item.name(),
+                item.alcoholic(), item.quantity(), PENDING, null, null, null, item.unitPrice(), "Batata fina");
+        assertEquals("Batata fina", described.transitionTo(PREPARING, now).description());
+        assertNull(item.transitionTo(PREPARING, now).description());
+    }
+
+    @Test
     void rejectsSkipAndRegressionWithoutMutatingTheItem() {
         assertEquals(INVALID_STATUS_TRANSITION,
                 assertThrows(OrderException.class, () -> item.transitionTo(DELIVERED, now)).code());

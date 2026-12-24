@@ -9,7 +9,6 @@ import { describeFailure, YourMenuApi } from './yourmenu-api';
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink],
   templateUrl: './app.html',
-  styleUrl: './app.css'
 })
 export class App {
   private readonly change = inject(ChangeDetectorRef);

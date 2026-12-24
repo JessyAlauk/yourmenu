@@ -21,6 +21,11 @@ public class OrderItemEntity {
     private UUID menuItemId;
     private int position;
     private String name;
+    private String description;
+
+    public String description() {
+        return description;
+    }
     private boolean alcoholic;
     private int quantity;
     private BigDecimal unitPrice;
@@ -43,6 +48,7 @@ public class OrderItemEntity {
         this.menuItemId = item.menuItemId();
         this.position = position;
         this.name = item.name();
+        this.description = item.description();
         this.alcoholic = item.alcoholic();
         this.quantity = item.quantity();
         this.unitPrice = item.unitPrice();
